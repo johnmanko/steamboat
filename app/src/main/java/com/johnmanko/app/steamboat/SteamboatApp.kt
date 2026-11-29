@@ -4,7 +4,12 @@ import android.Manifest
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.StrictMode
+import android.provider.Telephony
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.johnmanko.app.steamboat.di.AppGraph
@@ -12,7 +17,9 @@ import com.johnmanko.app.steamboat.notify.Notify
 import com.johnmanko.app.steamboat.sms.SmsIntents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -21,12 +28,19 @@ import kotlinx.coroutines.runBlocking
  * conversation does not load every message. Contacts are matched to threads by
  * phone number. Notification replies and the system RESPOND_VIA_MESSAGE action
  * both write through [com.johnmanko.app.steamboat.data.repo.MessagingRepository].
+ * Texts written by another system surface are copied in when the SMS provider changes.
  */
 class SteamboatApp : Application() {
     lateinit var graph: AppGraph
         private set
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var providerImport: Job? = null
+    private val smsChanges = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            scheduleProviderImport()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -59,10 +73,25 @@ class SteamboatApp : Application() {
             }
             graph.repository.importSms()
         }
+        contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, smsChanges)
+    }
+
+    /** Copies texts that arrived while the process was alive, including replies sent outside the app. */
+    fun syncExternalMessages() {
+        scheduleProviderImport()
+    }
+
+    private fun scheduleProviderImport() {
+        providerImport?.cancel()
+        providerImport = appScope.launch {
+            delay(PROVIDER_IMPORT_DELAY_MS)
+            graph.repository.importSms()
+        }
     }
 
     private companion object {
         const val TAG = "Steamboat"
+        const val PROVIDER_IMPORT_DELAY_MS = 400L
     }
 
     fun handleIntent(intent: Intent?) {

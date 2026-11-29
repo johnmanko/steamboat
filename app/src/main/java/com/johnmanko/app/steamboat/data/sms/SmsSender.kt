@@ -83,7 +83,7 @@ class SmsSender(private val context: Context) {
 }
 
 fun Context.isDefaultSmsApp(): Boolean {
-    val roles = getSystemService(android.app.role.RoleManager::class.java) ?: return false
-    return roles.isRoleAvailable(android.app.role.RoleManager.ROLE_SMS) &&
-        roles.isRoleHeld(android.app.role.RoleManager.ROLE_SMS)
+    val roles = getSystemService(android.app.role.RoleManager::class.java)
+    if (roles?.isRoleHeld(android.app.role.RoleManager.ROLE_SMS) == true) return true
+    return Telephony.Sms.getDefaultSmsPackage(this) == packageName
 }

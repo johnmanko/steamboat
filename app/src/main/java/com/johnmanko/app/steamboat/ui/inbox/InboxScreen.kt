@@ -51,7 +51,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -127,25 +126,28 @@ fun InboxRoute(
         }
     }
     val context = LocalContext.current
-    var tick by remember { mutableIntStateOf(0) }
+    var recheckSetup by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) tick += 1
+            if (event == Lifecycle.Event.ON_RESUME) {
+                recheckSetup = !recheckSetup
+                conversations.refresh()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val missing = remember(tick) { missingPermissions(context) }
-    val defaultSms = remember(tick) { context.isDefaultSmsApp() }
+    val missing = remember(recheckSetup) { missingPermissions(context) }
+    val defaultSms = remember(recheckSetup) { context.isDefaultSmsApp() }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        tick += 1
+        recheckSetup = !recheckSetup
         viewModel.refresh()
     }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        tick += 1
+        recheckSetup = !recheckSetup
         viewModel.refresh()
     }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
