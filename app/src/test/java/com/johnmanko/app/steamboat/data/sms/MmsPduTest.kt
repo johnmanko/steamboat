@@ -33,6 +33,15 @@ class MmsPduTest {
     }
 
     @Test
+    fun contentLocationGainsTheTransactionId() {
+        val location = "http://mmsc.example/servlets/mms?message-id="
+        assertEquals(location + "abc", mmsDownloadLocation(location, "abc", appendTransactionId = true))
+        assertEquals(location, mmsDownloadLocation(location, "abc", appendTransactionId = false))
+        assertEquals(location, mmsDownloadLocation(location, null, appendTransactionId = true))
+        assertEquals(location + "abc", mmsDownloadLocation(location + "abc", "abc", appendTransactionId = true))
+    }
+
+    @Test
     fun retrieveConfKeepsTheTextAndThePicture() {
         val picture = byteArrayOf(9, 8, 7)
         val pdu = pdu {
@@ -67,7 +76,39 @@ class MmsPduTest {
         assertEquals(100_000L, message?.sentAt)
         assertArrayEquals(picture, message?.media)
         assertEquals("image/jpeg", message?.mediaMime)
+        assertEquals(1, message?.parts?.size)
         assertNull(MmsPdu.parseNotification(pdu))
+    }
+
+    @Test
+    fun retrieveConfKeepsEveryPicture() {
+        val jpeg = byteArrayOf(1, 2)
+        val png = byteArrayOf(3, 4, 5)
+        val pdu = pdu {
+            write(0x8C)
+            write(0x84)
+            write(0x84)
+            write(0xA3)
+            write(3)
+            write(1)
+            write(2)
+            write(0x83)
+            write('H'.code)
+            write('i'.code)
+            write(1)
+            write(jpeg.size)
+            write(0x9E)
+            write(jpeg)
+            write(1)
+            write(png.size)
+            write(0xA0)
+            write(png)
+        }
+        val message = MmsPdu.parseRetrieved(pdu)
+        assertEquals("Hi", message?.text)
+        assertEquals(listOf("image/jpeg", "image/png"), message?.parts?.map { it.mime })
+        assertArrayEquals(jpeg, message?.parts?.get(0)?.data)
+        assertArrayEquals(png, message?.parts?.get(1)?.data)
     }
 
     @Test

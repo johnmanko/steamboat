@@ -17,9 +17,10 @@ class MmsArchive(private val context: Context) {
         sentAt: Long,
         media: ByteArray?,
         mediaMime: String?,
+        parts: List<Pair<String, ByteArray>> = emptyList(),
     ): String? {
         if (!context.isDefaultSmsApp()) return null
-        return runCatching { insert(address, body, sentAt, media, mediaMime) }
+        return runCatching { insert(address, body, sentAt, media, mediaMime, parts) }
             .onFailure { error -> Log.w(TAG, "MMS archive failed", error) }
             .getOrNull()
     }
@@ -30,7 +31,11 @@ class MmsArchive(private val context: Context) {
         sentAt: Long,
         media: ByteArray?,
         mediaMime: String?,
+        parts: List<Pair<String, ByteArray>>,
     ): String? {
+        val incoming = parts.ifEmpty {
+            if (media != null && !mediaMime.isNullOrBlank()) listOf(mediaMime to media) else emptyList()
+        }
         val values = ContentValues().apply {
             put(Telephony.Mms.DATE, sentAt / 1000L)
             put(Telephony.Mms.DATE_SENT, sentAt / 1000L)
@@ -39,14 +44,14 @@ class MmsArchive(private val context: Context) {
             put(Telephony.Mms.SEEN, 0)
             put(Telephony.Mms.MESSAGE_TYPE, RETRIEVE_CONF)
             put(Telephony.Mms.MESSAGE_CLASS, "personal")
-            put(Telephony.Mms.TEXT_ONLY, if (media == null) 1 else 0)
+            put(Telephony.Mms.TEXT_ONLY, if (incoming.isEmpty()) 1 else 0)
             put(Telephony.Mms.CONTENT_TYPE, "application/vnd.wap.multipart.related")
         }
         val message = context.contentResolver.insert(Telephony.Mms.Inbox.CONTENT_URI, values) ?: return null
         val id = message.lastPathSegment ?: return null
         insertAddress(id, address)
         if (body.isNotBlank()) insertText(id, body)
-        if (media != null && !mediaMime.isNullOrBlank()) insertMedia(id, media, mediaMime)
+        incoming.forEachIndexed { index, (mime, data) -> insertMedia(id, data, mime, index + 1) }
         return "mms:$id"
     }
 
@@ -71,11 +76,11 @@ class MmsArchive(private val context: Context) {
         context.contentResolver.insert(Uri.parse("content://mms/$id/part"), values)
     }
 
-    private fun insertMedia(id: String, media: ByteArray, mime: String) {
+    private fun insertMedia(id: String, media: ByteArray, mime: String, sequence: Int) {
         val values = ContentValues().apply {
             put(Telephony.Mms.Part.MSG_ID, id)
             put(Telephony.Mms.Part.CONTENT_TYPE, mime)
-            put(Telephony.Mms.Part.SEQ, 1)
+            put(Telephony.Mms.Part.SEQ, sequence)
             put(Telephony.Mms.Part.NAME, "media")
         }
         val part = context.contentResolver.insert(Uri.parse("content://mms/$id/part"), values) ?: return

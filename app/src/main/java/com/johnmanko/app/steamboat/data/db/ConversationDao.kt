@@ -46,6 +46,9 @@ interface ConversationDao {
     )
     suspend fun updateSnippetIfNewer(id: Long, snippet: String, updatedAt: Long)
 
+    @Query("UPDATE conversations SET snippet = :snippet WHERE id = :id")
+    suspend fun updateSnippet(id: Long, snippet: String)
+
     @Query(
         """
         UPDATE conversations

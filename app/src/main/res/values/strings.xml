@@ -81,8 +81,11 @@
     <string name="play_video">Play video</string>
     <string name="send">Send</string>
     <string name="sending">Sending</string>
+    <string name="downloading">Downloading</string>
     <string name="not_sent">Not sent</string>
     <string name="tap_retry">Tap to retry</string>
+    <string name="mms_download_failed">Picture message didn\'t download.</string>
+    <string name="tap_try_again">Tap to try again</string>
     <string name="yesterday">Yesterday</string>
     <string name="back">Back</string>
     <string name="more">More</string>

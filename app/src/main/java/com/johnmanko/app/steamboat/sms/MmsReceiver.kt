@@ -29,6 +29,7 @@ class MmsReceiver : BroadcastReceiver() {
                         media = retrieved.media,
                         mediaMime = retrieved.mediaMime,
                         transactionId = null,
+                        mediaParts = retrieved.parts.map { it.mime to it.data },
                     )
                 } else {
                     val notice = MmsPdu.parseNotification(pdu)

@@ -54,6 +54,7 @@ class ThreadViewModel(
             }
         }
         viewModelScope.launch { repository.markRead(conversationId) }
+        viewModelScope.launch { repository.logStoredMessages(conversationId) }
         viewModelScope.launch {
             conversation.collect { current ->
                 val key = current?.matchKey.orEmpty()

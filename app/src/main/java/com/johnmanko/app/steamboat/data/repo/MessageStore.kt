@@ -1,5 +1,6 @@
 package com.johnmanko.app.steamboat.data.repo
 
+import android.util.Log
 import androidx.room3.withWriteTransaction
 import com.johnmanko.app.steamboat.data.db.ContactEntity
 import com.johnmanko.app.steamboat.data.db.ConversationEntity
@@ -9,6 +10,7 @@ import com.johnmanko.app.steamboat.data.db.MessageEntity
 import com.johnmanko.app.steamboat.data.db.SteamboatDatabase
 import com.johnmanko.app.steamboat.domain.GroupPerson
 import com.johnmanko.app.steamboat.domain.Groups
+import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
 
 data class ImportedSms(
@@ -227,6 +229,44 @@ class MessageStore(private val database: SteamboatDatabase) {
 
     suspend fun hasProviderKey(providerKey: String): Boolean = messages.findByProviderKey(providerKey) != null
 
+    suspend fun messageIdForProviderKey(providerKey: String): Long? = messages.findByProviderKey(providerKey)
+
+    /** Turns a failed download placeholder into the retrieved message. */
+    suspend fun completeDownload(
+        messageId: Long,
+        body: String,
+        sentAt: Long,
+        providerKey: String,
+        mediaPath: String?,
+        mediaMime: String?,
+        attachments: String?,
+    ) {
+        val current = messages.get(messageId) ?: return
+        val snippet = current.copy(
+            body = body,
+            sentAt = sentAt,
+            status = MessageStatus.RECEIVED,
+            providerKey = providerKey,
+            mediaPath = mediaPath,
+            mediaMime = mediaMime,
+            attachments = attachments,
+        ).listSnippet()
+        database.withWriteTransaction {
+            messages.replaceDownloaded(
+                id = messageId,
+                body = body,
+                sentAt = sentAt,
+                status = MessageStatus.RECEIVED,
+                providerKey = providerKey,
+                mediaPath = mediaPath,
+                mediaMime = mediaMime,
+                attachments = attachments,
+            )
+            val latest = messages.latest(current.conversationId, limit = 1).firstOrNull()
+            if (latest?.id == messageId) conversations.updateSnippet(current.conversationId, snippet)
+        }
+    }
+
     suspend fun addMessage(message: MessageEntity, countUnread: Boolean): Long = database.withWriteTransaction {
         val id = messages.insert(message)
         conversations.updateSnippetIfNewer(message.conversationId, message.listSnippet(), message.sentAt)
@@ -254,6 +294,7 @@ class MessageStore(private val database: SteamboatDatabase) {
                         continue
                     }
                 }
+                Log.i(TAG, "Imported ${if (row.outgoing) "out" else "in"} from ${row.address}: ${row.body}")
                 messages.insert(
                     MessageEntity(
                         conversationId = conversation.id,
@@ -310,6 +351,7 @@ class MessageStore(private val database: SteamboatDatabase) {
     private fun formatAddress(address: String): String = PhoneNumbers.display(address)
 
     private companion object {
+        const val TAG = "Steamboat"
         const val DUPLICATE_WINDOW_MS = 15_000L
     }
 }

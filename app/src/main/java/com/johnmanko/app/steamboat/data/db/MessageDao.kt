@@ -52,6 +52,30 @@ interface MessageDao {
     @Query("UPDATE messages SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String)
 
+    @Query(
+        """
+        UPDATE messages
+        SET body = :body,
+            sentAt = :sentAt,
+            status = :status,
+            providerKey = :providerKey,
+            mediaPath = :mediaPath,
+            mediaMime = :mediaMime,
+            attachments = :attachments
+        WHERE id = :id
+        """,
+    )
+    suspend fun replaceDownloaded(
+        id: Long,
+        body: String,
+        sentAt: Long,
+        status: String,
+        providerKey: String,
+        mediaPath: String?,
+        mediaMime: String?,
+        attachments: String?,
+    )
+
     @Query("UPDATE messages SET providerKey = :providerKey WHERE id = :id AND providerKey IS NULL")
     suspend fun updateProviderKey(id: Long, providerKey: String)
 
