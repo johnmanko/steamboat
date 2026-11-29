@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.StrictMode
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.johnmanko.app.steamboat.di.AppGraph
 import com.johnmanko.app.steamboat.notify.Notify
@@ -39,6 +40,7 @@ class SteamboatApp : Application() {
             )
         }
         graph = AppGraph(this)
+        Log.i(TAG, "Steamboat started")
         runBlocking(Dispatchers.IO) {
             graph.themes.ensureBundledInstalled()
         }
@@ -57,6 +59,10 @@ class SteamboatApp : Application() {
             }
             graph.repository.importSms()
         }
+    }
+
+    private companion object {
+        const val TAG = "Steamboat"
     }
 
     fun handleIntent(intent: Intent?) {

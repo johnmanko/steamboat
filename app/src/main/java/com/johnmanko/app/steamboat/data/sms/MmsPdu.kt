@@ -8,6 +8,17 @@ internal data class MmsNotice(
     val transactionId: String?,
 )
 
+/**
+ * [android.telephony.SmsManager.downloadMultimediaMessage] fetches [location] exactly as given.
+ * When [android.telephony.SmsManager.MMS_CONFIG_APPEND_TRANSACTION_ID] is set, the notification's
+ * content-location ends at `message-id=` and the transaction-id header completes the URL.
+ */
+internal fun mmsDownloadLocation(location: String, transactionId: String?, appendTransactionId: Boolean): String {
+    if (!appendTransactionId) return location
+    val id = transactionId?.takeIf { it.isNotBlank() } ?: return location
+    return if (location.endsWith(id)) location else location + id
+}
+
 internal data class MmsPart(val mime: String, val data: ByteArray)
 
 internal data class MmsRetrieved(
@@ -16,6 +27,7 @@ internal data class MmsRetrieved(
     val sentAt: Long,
     val media: ByteArray?,
     val mediaMime: String?,
+    val parts: List<MmsPart> = emptyList(),
 )
 
 /**
@@ -71,12 +83,18 @@ internal object MmsPdu {
         val parsed = parse(pdu) ?: return null
         if (parsed.type != MESSAGE_RETRIEVE) return null
         if (parsed.text.isBlank() && parsed.media == null) return null
+        val parts = parsed.parts.ifEmpty {
+            val first = parsed.media
+            val mime = parsed.mediaMime
+            if (first != null && !mime.isNullOrBlank()) listOf(MmsPart(mime, first)) else emptyList()
+        }
         return MmsRetrieved(
             from = parsed.from,
             text = parsed.text,
             sentAt = parsed.sentAt,
-            media = parsed.media,
-            mediaMime = parsed.mediaMime,
+            media = parts.firstOrNull()?.data,
+            mediaMime = parts.firstOrNull()?.mime,
+            parts = parts,
         )
     }
 
@@ -89,6 +107,7 @@ internal object MmsPdu {
         val sentAt: Long,
         val media: ByteArray?,
         val mediaMime: String?,
+        val parts: List<MmsPart>,
     )
 
     private fun parse(pdu: ByteArray): Parsed? {
@@ -132,11 +151,12 @@ internal object MmsPdu {
             val parts = when {
                 contentType == null -> Parts()
                 contentType.isMultipart() -> readParts()
-                contentType.isMedia() -> Parts(media = readRemaining(), mediaMime = contentType)
+                contentType.isMedia() -> Parts(media = listOf(MmsPart(contentType, readRemaining())))
                 contentType.startsWith("text/") -> Parts(text = readRemaining().toString(Charsets.UTF_8))
                 else -> Parts()
             }
             val text = parts.text.ifBlank { subject }
+            val first = parts.media.firstOrNull()
             return Parsed(
                 type = type,
                 location = location,
@@ -144,8 +164,9 @@ internal object MmsPdu {
                 transactionId = transactionId,
                 text = text,
                 sentAt = sentAt,
-                media = parts.media,
-                mediaMime = parts.mediaMime,
+                media = first?.data,
+                mediaMime = first?.mime,
+                parts = parts.media,
             )
         }
 
@@ -165,13 +186,12 @@ internal object MmsPdu {
             val count = readUintvar().toInt()
             if (count < 0 || count > 32) return Parts()
             val text = StringBuilder()
-            var media: ByteArray? = null
-            var mediaMime: String? = null
+            val media = ArrayList<MmsPart>()
             repeat(count) {
                 val headerLen = readUintvar().toInt()
                 val dataLen = readUintvar().toInt()
                 if (headerLen < 0 || dataLen < 0 || headerLen > remaining() || dataLen > remaining() - headerLen) {
-                    return Parts(text.toString().trim(), media, mediaMime)
+                    return Parts(text.toString().trim(), media)
                 }
                 val headerEnd = index + headerLen
                 val mime = if (headerLen > 0) readContentType() else ""
@@ -182,13 +202,10 @@ internal object MmsPdu {
                         if (text.isNotEmpty()) text.append('\n')
                         text.append(data.toString(Charsets.UTF_8))
                     }
-                    media == null && mime.isMedia() -> {
-                        media = data
-                        mediaMime = mime
-                    }
+                    data.isNotEmpty() && mime.isMedia() -> media += MmsPart(mime, data)
                 }
             }
-            return Parts(text.toString().trim(), media, mediaMime)
+            return Parts(text.toString().trim(), media)
         }
 
         private fun readFrom(): String? {
@@ -324,8 +341,7 @@ internal object MmsPdu {
 
     private data class Parts(
         val text: String = "",
-        val media: ByteArray? = null,
-        val mediaMime: String? = null,
+        val media: List<MmsPart> = emptyList(),
     )
 
     private fun wellKnown(code: Int): String = when (code) {

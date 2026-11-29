@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import androidx.paging.Pager
 import androidx.paging.PagingData
 import com.johnmanko.app.steamboat.BuildConfig
+import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.contacts.ContactSync
 import com.johnmanko.app.steamboat.data.prefs.QuickReplies
 import com.johnmanko.app.steamboat.data.db.ContactEntity
@@ -19,7 +20,9 @@ import com.johnmanko.app.steamboat.data.sms.AttachmentStore
 import com.johnmanko.app.steamboat.data.sms.MessageTransport
 import com.johnmanko.app.steamboat.data.sms.MmsArchive
 import com.johnmanko.app.steamboat.data.sms.MmsBudget
+import com.johnmanko.app.steamboat.data.sms.MmsNotice
 import com.johnmanko.app.steamboat.data.sms.MmsSender
+import com.johnmanko.app.steamboat.sms.MmsDownload
 import com.johnmanko.app.steamboat.data.sms.RcsAvailability
 import com.johnmanko.app.steamboat.data.sms.PhoneMessages
 import com.johnmanko.app.steamboat.data.sms.SmsImporter
@@ -267,7 +270,20 @@ class MessagingRepository(
 
     suspend fun retry(messageId: Long) = withContext(Dispatchers.IO) {
         val message = store.getMessage(messageId) ?: return@withContext
-        if (!message.outgoing || message.status != MessageStatus.FAILED) return@withContext
+        if (message.status != MessageStatus.FAILED) return@withContext
+        val downloadUrl = message.providerKey?.removePrefix(DOWNLOAD_KEY_PREFIX)
+            ?.takeIf { message.providerKey.startsWith(DOWNLOAD_KEY_PREFIX) }
+        if (!message.outgoing && downloadUrl != null) {
+            val conversation = store.getConversation(message.conversationId) ?: return@withContext
+            store.updateStatus(messageId, MessageStatus.SENDING)
+            val started = MmsDownload(context).enqueue(
+                MmsNotice(location = downloadUrl, from = conversation.address, transactionId = null),
+                existingMessageId = messageId,
+            )
+            if (!started) store.updateStatus(messageId, MessageStatus.FAILED)
+            return@withContext
+        }
+        if (!message.outgoing) return@withContext
         val conversation = store.getConversation(message.conversationId) ?: return@withContext
         store.updateStatus(messageId, MessageStatus.SENDING)
         dispatch(messageId, destinations(conversation), message.body, message.mediaParts())
@@ -329,7 +345,17 @@ class MessagingRepository(
         }
     }
 
+    suspend fun logStoredMessages(conversationId: Long) {
+        val stored = store.latestMessages(conversationId, limit = 20)
+        stored.forEach { message ->
+            val direction = if (message.outgoing) "out" else "in"
+            val media = message.mediaMime ?: if (message.mediaPath.isNullOrBlank()) "no-media" else "media"
+            Log.i(TAG, "Stored $direction id=${message.id} $media: ${message.body}")
+        }
+    }
+
     suspend fun acceptDeliveredSms(address: String, body: String, sentAt: Long) {
+        Log.i(TAG, "Incoming SMS from $address: $body")
         val providerKey = withContext(Dispatchers.IO) {
             smsSender.archiveIncoming(address, body, sentAt)
         }
@@ -343,13 +369,98 @@ class MessagingRepository(
         media: ByteArray?,
         mediaMime: String?,
         transactionId: String?,
+        existingMessageId: Long = -1L,
+        mediaParts: List<Pair<String, ByteArray>> = emptyList(),
     ) = withContext(Dispatchers.IO) {
-        if (body.isBlank() && (media == null || media.isEmpty())) return@withContext
+        val incoming = mediaParts.filter { it.second.isNotEmpty() }.ifEmpty {
+            if (media != null && media.isNotEmpty() && !mediaMime.isNullOrBlank()) {
+                listOf(mediaMime to media)
+            } else {
+                emptyList()
+            }
+        }
+        val bytes = incoming.sumOf { it.second.size }
+        Log.i(TAG, "Incoming MMS from $address parts=${incoming.size} media=$bytes: $body")
+        if (body.isBlank() && incoming.isEmpty()) return@withContext
         val stable = transactionId?.takeIf { it.isNotBlank() }?.let { "mms:$it" }
-        if (stable != null && store.hasProviderKey(stable)) return@withContext
-        val providerKey = stable ?: mmsArchive.insertIncoming(address, body, sentAt, media, mediaMime)
-        val mediaPath = if (media != null && media.isNotEmpty()) attachments.save(media, mediaMime) else null
-        ingestIncoming(address, body, sentAt, providerKey, mediaPath, mediaMime)
+        val alreadyStored = stable?.let { store.messageIdForProviderKey(it) }
+        if (alreadyStored != null && alreadyStored != existingMessageId) {
+            if (existingMessageId > 0) store.updateStatus(existingMessageId, MessageStatus.FAILED)
+            return@withContext
+        }
+        val providerKey = stable ?: mmsArchive.insertIncoming(address, body, sentAt, media, mediaMime, incoming)
+        val stored = incoming.map { (mime, data) ->
+            PendingAttachment(path = attachments.save(data, mime), mime = mime)
+        }
+        val first = stored.firstOrNull()
+        val encoded = MessageAttachments.encode(stored).ifBlank { null }
+        if (existingMessageId > 0) {
+            val key = providerKey
+            if (key == null) {
+                store.updateStatus(existingMessageId, MessageStatus.FAILED)
+                return@withContext
+            }
+            store.completeDownload(
+                existingMessageId,
+                body,
+                sentAt,
+                key,
+                first?.path,
+                first?.mime,
+                encoded,
+            )
+            val conversationId = store.getMessage(existingMessageId)?.conversationId ?: return@withContext
+            publishIncoming(conversationId)
+            return@withContext
+        }
+        ingestIncoming(address, body, sentAt, providerKey, first?.path, first?.mime, encoded)
+    }
+
+    /**
+     * Keeps a failed download visible. `downloadMultimediaMessage` only writes the PDU into a
+     * cache file, so the content-location is stored on the message and used for the retry.
+     */
+    suspend fun recordMmsDownloadFailure(
+        address: String,
+        downloadUrl: String,
+        existingMessageId: Long,
+    ) = withContext(Dispatchers.IO) {
+        Log.w(TAG, "MMS download kept for retry $downloadUrl")
+        if (existingMessageId > 0) {
+            store.updateStatus(existingMessageId, MessageStatus.FAILED)
+            val conversationId = store.getMessage(existingMessageId)?.conversationId
+            if (conversationId != null) publishIncoming(conversationId)
+            return@withContext
+        }
+        if (PhoneNumbers.matchKey(address).isEmpty() || downloadUrl.isBlank()) return@withContext
+        val providerKey = DOWNLOAD_KEY_PREFIX + downloadUrl
+        val existing = store.messageIdForProviderKey(providerKey)
+        if (existing != null) {
+            store.updateStatus(existing, MessageStatus.FAILED)
+            store.getMessage(existing)?.let { publishIncoming(it.conversationId) }
+            return@withContext
+        }
+        val conversationId = store.openConversation(
+            address = address,
+            title = address,
+            photoUri = null,
+            lookupKey = null,
+            manual = false,
+        )
+        val active = ActiveConversation.id.value == conversationId
+        store.addMessage(
+            message = MessageEntity(
+                conversationId = conversationId,
+                body = context.getString(R.string.mms_download_failed),
+                sentAt = System.currentTimeMillis(),
+                outgoing = false,
+                status = MessageStatus.FAILED,
+                seen = active,
+                providerKey = providerKey,
+            ),
+            countUnread = !active,
+        )
+        publishIncoming(conversationId)
     }
 
     suspend fun ingestIncoming(
@@ -359,6 +470,7 @@ class MessagingRepository(
         providerKey: String?,
         mediaPath: String? = null,
         mediaMime: String? = null,
+        attachments: String? = null,
     ) =
         withContext(Dispatchers.IO) {
             if (PhoneNumbers.matchKey(address).isEmpty()) return@withContext
@@ -370,7 +482,7 @@ class MessagingRepository(
                 manual = false,
             )
             val active = ActiveConversation.id.value == conversationId
-            val multimedia = mediaPath != null || providerKey?.startsWith("mms:") == true
+            val multimedia = mediaPath != null || attachments != null || providerKey?.startsWith("mms:") == true
             if (multimedia) {
                 if (!providerKey.isNullOrBlank() && store.hasProviderKey(providerKey)) return@withContext
                 store.addMessage(
@@ -384,6 +496,7 @@ class MessagingRepository(
                         providerKey = providerKey,
                         mediaPath = mediaPath,
                         mediaMime = mediaMime,
+                        attachments = attachments,
                     ),
                     countUnread = true,
                 )
@@ -417,17 +530,21 @@ class MessagingRepository(
             }
             store.refreshAllUnread()
             store.relinkContacts()
-            val conversation = store.getConversation(conversationId) ?: return@withContext
-            if (ActiveConversation.id.value == conversationId) {
-                notifications.cancel(conversationId)
-            } else {
-                notifications.showIncoming(
-                    conversation = conversation,
-                    recent = store.latestMessages(conversationId, RECENT_FOR_NOTIFICATION),
-                    quickReplies = quickReplies.current(),
-                )
-            }
+            publishIncoming(conversationId)
         }
+
+    private suspend fun publishIncoming(conversationId: Long) {
+        val conversation = store.getConversation(conversationId) ?: return
+        if (ActiveConversation.id.value == conversationId) {
+            notifications.cancel(conversationId)
+        } else {
+            notifications.showIncoming(
+                conversation = conversation,
+                recent = store.latestMessages(conversationId, RECENT_FOR_NOTIFICATION),
+                quickReplies = quickReplies.current(),
+            )
+        }
+    }
 
     private fun ContactEntity.toPerson() = GroupPerson(
         matchKey = matchKey,
@@ -444,5 +561,6 @@ class MessagingRepository(
         const val TAG = "Steamboat"
         const val MAX_BODY = 5_000
         const val RECENT_FOR_NOTIFICATION = 8
+        const val DOWNLOAD_KEY_PREFIX = "mms-download:"
     }
 }

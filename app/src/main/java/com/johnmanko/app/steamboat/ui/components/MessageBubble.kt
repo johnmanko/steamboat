@@ -49,7 +49,7 @@ fun MessageBubble(
 ) {
     val pastel = LocalPastel.current
     val yesterday = stringResource(R.string.yesterday)
-    val failed = message.outgoing && message.status == MessageStatus.FAILED
+    val failed = message.status == MessageStatus.FAILED
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start,
@@ -70,9 +70,18 @@ fun MessageBubble(
             Column(
                 modifier = Modifier
                     .widthIn(max = 280.dp)
-                    .pointerInput(onLongPress) {
-                        detectTapGestures(onLongPress = { onLongPress() })
-                    }
+                    .then(
+                        if (failed) {
+                            Modifier.combinedClickable(
+                                onClick = { onRetry(message.id) },
+                                onLongClick = onLongPress,
+                            )
+                        } else {
+                            Modifier.pointerInput(onLongPress) {
+                                detectTapGestures(onLongPress = { onLongPress() })
+                            }
+                        },
+                    )
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -105,17 +114,7 @@ fun MessageBubble(
                     color = ink.copy(alpha = 0.72f),
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
-                        .align(Alignment.End)
-                        .then(
-                            if (failed) {
-                                Modifier.combinedClickable(
-                                    onClick = { onRetry(message.id) },
-                                    onLongClick = onLongPress,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        .align(Alignment.End),
                 )
             }
         }
@@ -159,8 +158,12 @@ private fun statusLine(message: MessageEntity, yesterday: String): String {
     return when {
         message.outgoing && message.status == MessageStatus.SENDING ->
             stringResource(R.string.sending)
+        !message.outgoing && message.status == MessageStatus.SENDING ->
+            stringResource(R.string.downloading)
         message.outgoing && message.status == MessageStatus.FAILED ->
             stringResource(R.string.tap_retry)
+        !message.outgoing && message.status == MessageStatus.FAILED ->
+            stringResource(R.string.tap_try_again)
         else -> time
     }
 }

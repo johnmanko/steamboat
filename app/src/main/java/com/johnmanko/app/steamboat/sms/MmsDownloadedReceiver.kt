@@ -21,6 +21,8 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
                     filePath = file,
                     fallbackFrom = intent.getStringExtra(EXTRA_FROM),
                     transactionId = intent.getStringExtra(EXTRA_TRANSACTION),
+                    downloadUrl = intent.getStringExtra(EXTRA_LOCATION),
+                    existingMessageId = intent.getLongExtra(EXTRA_MESSAGE, -1L),
                     resultCode = result,
                 )
             } finally {
@@ -34,5 +36,7 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
         const val EXTRA_FILE = "file"
         const val EXTRA_FROM = "from"
         const val EXTRA_TRANSACTION = "transaction"
+        const val EXTRA_LOCATION = "location"
+        const val EXTRA_MESSAGE = "message"
     }
 }
