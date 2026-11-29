@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -126,12 +125,12 @@ fun ImageCollage(
 private fun ImageGallery(images: List<PendingAttachment>, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf<String?>(null) }
+    var zoomed by remember { mutableStateOf<PendingAttachment?>(null) }
     val saved = stringResource(R.string.images_saved)
     val failed = stringResource(R.string.images_not_saved)
-    fun save(chosen: List<PendingAttachment>) {
+    fun saveAll() {
         scope.launch {
-            val count = withContext(Dispatchers.IO) { PhoneGallery.save(context, chosen) }
+            val count = withContext(Dispatchers.IO) { PhoneGallery.save(context, images) }
             Toast.makeText(context, if (count > 0) saved else failed, Toast.LENGTH_SHORT).show()
         }
     }
@@ -148,17 +147,8 @@ private fun ImageGallery(images: List<PendingAttachment>, onDismiss: () -> Unit)
                         tint = Color.White,
                     )
                 }
-                TextButton(onClick = { save(images) }) {
+                TextButton(onClick = { saveAll() }) {
                     Text(stringResource(R.string.save_all))
-                }
-                TextButton(
-                    onClick = {
-                        val image = images.find { it.path == selected } ?: return@TextButton
-                        save(listOf(image))
-                    },
-                    enabled = selected != null,
-                ) {
-                    Text(stringResource(R.string.save_image))
                 }
             }
             Column(
@@ -169,24 +159,21 @@ private fun ImageGallery(images: List<PendingAttachment>, onDismiss: () -> Unit)
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 images.forEach { image ->
-                    val picked = selected == image.path
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(280.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .border(
-                                width = if (picked) 3.dp else 0.dp,
-                                color = Color.White,
-                                shape = RoundedCornerShape(12.dp),
-                            )
-                            .clickable { selected = if (picked) null else image.path },
+                            .clickable { zoomed = image },
                     ) {
                         CollageTile(image, Modifier.fillMaxSize(), maxEdge = 1400, scale = ContentScale.Fit)
                     }
                 }
             }
         }
+    }
+    zoomed?.let { image ->
+        ImageViewerDialog(image = image, onDismiss = { zoomed = null })
     }
 }
 
