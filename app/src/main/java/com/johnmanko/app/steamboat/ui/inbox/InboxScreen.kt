@@ -2,13 +2,18 @@ package com.johnmanko.app.steamboat.ui.inbox
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +59,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
@@ -77,6 +84,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
+import kotlinx.coroutines.flow.first
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
@@ -127,6 +135,47 @@ fun InboxRoute(
     }
     val context = LocalContext.current
     var recheckSetup by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val activity = remember(context) { context.findActivity() }
+    // A freshly opened app starts before the activity is resumed. Returning from
+    // another screen happens while the activity is already resumed, so the list
+    // keeps the scroll position saved for that visit.
+    var openAtTop by remember { mutableStateOf(activity.lifecycle.currentState != Lifecycle.State.RESUMED) }
+    var pauseForSystem by remember { mutableStateOf(false) }
+    DisposableEffect(activity) {
+        // Adding an observer replays ON_START when the activity is already running.
+        // Only a start that follows a stop means the app was opened again.
+        var stopped = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) stopped = true
+            if (event == Lifecycle.Event.ON_START && stopped) {
+                stopped = false
+                if (pauseForSystem) pauseForSystem = false else openAtTop = true
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(openAtTop) {
+        if (!openAtTop) return@LaunchedEffect
+        // Import first. Scrolling before the new row exists keeps the previous
+        // top thread on screen and leaves the new one above the list.
+        viewModel.importLatest()
+        conversations.refresh()
+        var stableTop = -1L
+        var steady = 0
+        for (attempt in 0 until 30) {
+            snapshotFlow { conversations.loadState.refresh to conversations.peek(0)?.id }
+                .first { (refresh, _) -> refresh !is LoadState.Loading }
+            listState.scrollToItem(0)
+            withFrameNanos { }
+            val top = conversations.peek(0)?.id ?: -1L
+            steady = if (top == stableTop && listState.firstVisibleItemIndex == 0) steady + 1 else 0
+            stableTop = top
+            if (steady >= 2) break
+        }
+        openAtTop = false
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -239,8 +288,12 @@ fun InboxRoute(
                     SetupBanner(
                         needsPermissions = missing.isNotEmpty(),
                         needsDefault = !defaultSms,
-                        onGrant = { permissionLauncher.launch(missing.toTypedArray()) },
+                        onGrant = {
+                            pauseForSystem = true
+                            permissionLauncher.launch(missing.toTypedArray())
+                        },
                         onMakeDefault = {
+                            pauseForSystem = true
                             val roles = context.getSystemService(RoleManager::class.java)
                             roleLauncher.launch(roles.createRequestRoleIntent(RoleManager.ROLE_SMS))
                         },
@@ -249,6 +302,7 @@ fun InboxRoute(
                 if (query.isBlank()) {
                     ConversationList(
                         conversations = conversations,
+                        listState = listState,
                         alerts = alerts,
                         query = query,
                         selecting = selecting,
@@ -420,6 +474,7 @@ private fun SelectionBar(
 @Composable
 private fun ConversationList(
     conversations: LazyPagingItems<ConversationEntity>,
+    listState: LazyListState,
     alerts: Map<Long, AlertPolicy>,
     query: String,
     selecting: Boolean,
@@ -458,6 +513,7 @@ private fun ConversationList(
         }
         else -> {
             LazyColumn(
+                state = listState,
                 modifier = modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 88.dp),
             ) {
@@ -680,7 +736,16 @@ private fun ConversationRow(
     }
 }
 
-private fun missingPermissions(context: android.content.Context): List<String> {
+private fun Context.findActivity(): ComponentActivity {
+    var current = this
+    while (current is ContextWrapper) {
+        if (current is ComponentActivity) return current
+        current = current.baseContext
+    }
+    error("Inbox is not hosted by an activity")
+}
+
+private fun missingPermissions(context: Context): List<String> {
     val wanted = buildList {
         add(Manifest.permission.READ_SMS)
         add(Manifest.permission.RECEIVE_SMS)
