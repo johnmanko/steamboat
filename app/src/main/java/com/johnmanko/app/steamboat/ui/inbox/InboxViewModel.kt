@@ -37,12 +37,17 @@ class InboxViewModel(private val repository: MessagingRepository) : ViewModel() 
         viewModelScope.launch {
             _refreshing.value = true
             try {
-                repository.syncContacts()
-                repository.importSms()
+                importLatest()
             } finally {
                 _refreshing.value = false
             }
         }
+    }
+
+    /** Copies texts that arrived while the app was away, before the list pins to the top. */
+    suspend fun importLatest() {
+        repository.syncContacts()
+        repository.importSms()
     }
 
     fun deleteConversations(ids: Collection<Long>) {
