@@ -40,6 +40,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.johnmanko.app.steamboat.R
+import com.johnmanko.app.steamboat.domain.PendingAttachment
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -96,42 +97,34 @@ fun MessageMedia(
         }
     }
     if (open) {
-        MediaViewer(path = path, video = video, onDismiss = { open = false })
+        if (video) {
+            MediaViewer(path = path, onDismiss = { open = false })
+        } else {
+            ImageViewerDialog(
+                image = PendingAttachment(path = path, mime = mime ?: "image/jpeg"),
+                onDismiss = { open = false },
+            )
+        }
     }
 }
 
 @Composable
-private fun MediaViewer(path: String, video: Boolean, onDismiss: () -> Unit) {
+private fun MediaViewer(path: String, onDismiss: () -> Unit) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (video) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        VideoView(context).apply {
-                            setVideoURI(Uri.fromFile(File(path)))
-                            setOnPreparedListener { it.start() }
-                        }
-                    },
-                    onRelease = { it.stopPlayback() },
-                )
-            } else {
-                var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
-                LaunchedEffect(path) {
-                    bitmap = withContext(Dispatchers.IO) { decodeSampled(path, 1600) }
-                }
-                bitmap?.let { frame ->
-                    Image(
-                        bitmap = frame.asImageBitmap(),
-                        contentDescription = stringResource(R.string.photo),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    VideoView(context).apply {
+                        setVideoURI(Uri.fromFile(File(path)))
+                        setOnPreparedListener { it.start() }
+                    }
+                },
+                onRelease = { it.stopPlayback() },
+            )
             IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd)) {
                 Icon(
                     Icons.Filled.Close,
