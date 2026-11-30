@@ -150,6 +150,37 @@ class MessagingRepository(
         store.openGroup(contacts.map { it.toPerson() })
     }
 
+    /** Opens a thread for the selected contacts and numbers that are not contacts. */
+    suspend fun openRecipients(contacts: List<ContactEntity>, numbers: List<String>): Long =
+        withContext(Dispatchers.IO) {
+            val people = contacts.map { it.toPerson() } + numbers.map { number ->
+                val address = PhoneNumbers.display(number)
+                GroupPerson(
+                    matchKey = PhoneNumbers.matchKey(address),
+                    address = address,
+                    title = address,
+                )
+            }.filter { it.matchKey.isNotEmpty() }
+            when {
+                people.isEmpty() -> 0L
+                people.size == 1 && contacts.size == 1 -> store.openConversation(
+                    address = contacts.first().phoneNumber,
+                    title = contacts.first().displayName,
+                    photoUri = contacts.first().photoUri,
+                    lookupKey = contacts.first().lookupKey,
+                    manual = true,
+                )
+                people.size == 1 -> store.openConversation(
+                    address = people.first().address,
+                    title = people.first().address,
+                    photoUri = null,
+                    lookupKey = null,
+                    manual = false,
+                )
+                else -> store.openGroup(people)
+            }
+        }
+
     suspend fun addPerson(conversationId: Long, contact: ContactEntity): Long = withContext(Dispatchers.IO) {
         store.addPerson(conversationId, contact.toPerson())
     }
