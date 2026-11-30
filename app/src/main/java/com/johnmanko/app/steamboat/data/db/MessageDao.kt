@@ -98,6 +98,19 @@ interface MessageDao {
 
     @Query(
         """
+        SELECT * FROM messages
+        WHERE conversationId = :conversationId
+          AND outgoing = 0
+          AND senderMatchKey IN (:matchKeys)
+        """,
+    )
+    suspend fun fromSenders(conversationId: Long, matchKeys: List<String>): List<MessageEntity>
+
+    @Query("DELETE FROM messages WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query(
+        """
         SELECT id FROM messages
         WHERE conversationId = :conversationId
           AND outgoing = 1

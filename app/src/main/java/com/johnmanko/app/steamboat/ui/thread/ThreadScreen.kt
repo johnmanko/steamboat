@@ -39,7 +39,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Quickreply
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -109,6 +112,11 @@ import com.johnmanko.app.steamboat.ui.components.MessageBubble
 import com.johnmanko.app.steamboat.ui.components.MessageMedia
 import com.johnmanko.app.steamboat.ui.theme.washContentColor
 import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
+import com.johnmanko.app.steamboat.ui.block.BlockedSendNotice
+import com.johnmanko.app.steamboat.ui.block.BlockNumberDialog
+import com.johnmanko.app.steamboat.ui.block.UnblockNumberDialog
+import com.johnmanko.app.steamboat.ui.block.BlockRequest
+import com.johnmanko.app.steamboat.ui.block.blockTargets
 import com.johnmanko.app.steamboat.ui.components.PastelAvatar
 import com.johnmanko.app.steamboat.ui.format.formatPhone
 
@@ -140,6 +148,8 @@ fun ThreadRoute(
     var menuOpen by remember { mutableStateOf(false) }
     var forwardMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var blockRequest by remember { mutableStateOf<BlockRequest?>(null) }
+    var unblockRequest by remember { mutableStateOf<List<String>?>(null) }
     var addContactOpen by remember { mutableStateOf(false) }
     var contactName by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -159,7 +169,10 @@ fun ThreadRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) messages.refresh()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                messages.refresh()
+                viewModel.refreshBlocked()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -263,9 +276,11 @@ fun ThreadRoute(
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         val linked = conversation?.contactLookupKey != null
-                        if (!group && conversation != null && !linked && !viewModel.knownContact) {
+                        val canName = !group && conversation != null && !linked && !viewModel.knownContact
+                        if (canName) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.add_contact)) },
+                                leadingIcon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
                                     contactName = ""
@@ -282,6 +297,7 @@ fun ThreadRoute(
                                         ),
                                     )
                                 },
+                                leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
                                     onLinkContact(conversationId)
@@ -290,6 +306,7 @@ fun ThreadRoute(
                             if (linked || conversation?.contactLinkedManually == true) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.unlink_contact)) },
+                                    leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
                                     onClick = {
                                         menuOpen = false
                                         viewModel.unlink()
@@ -302,6 +319,23 @@ fun ThreadRoute(
                             onClick = {
                                 menuOpen = false
                                 notificationsOpen = true
+                            },
+                        )
+                        val fullyBlocked = viewModel.blockedAddresses.isNotEmpty() &&
+                            viewModel.blockedAddresses.size == (if (group) members.size else 1)
+                        DropdownMenuItem(
+                            text = {
+                                Text(stringResource(if (fullyBlocked) R.string.unblock else R.string.block_number))
+                            },
+                            onClick = {
+                                menuOpen = false
+                                if (fullyBlocked) {
+                                    unblockRequest = viewModel.blockedAddresses
+                                    return@DropdownMenuItem
+                                }
+                                val current = conversation ?: return@DropdownMenuItem
+                                val targets = blockTargets(current.title, current.address, members)
+                                if (targets.isNotEmpty()) blockRequest = BlockRequest(conversationId, targets)
                             },
                         )
                         DropdownMenuItem(
@@ -393,6 +427,30 @@ fun ThreadRoute(
                 onPickReply = viewModel::useReply,
                 onRemoveAttachment = viewModel::removeAttachment,
                 onSend = viewModel::send,
+                sendingBlocked = viewModel.blockedAddresses.isNotEmpty(),
+                severalBlocked = viewModel.blockedAddresses.size > 1,
+                onUnblock = { unblockRequest = viewModel.blockedAddresses },
+                onAddContact = if (
+                    !group &&
+                    conversation?.contactLookupKey == null &&
+                    !viewModel.knownContact
+                ) {
+                    {
+                        contactName = ""
+                        addContactOpen = true
+                    }
+                } else {
+                    null
+                },
+                onLinkContact = if (
+                    !group &&
+                    conversation?.contactLookupKey == null &&
+                    !viewModel.knownContact
+                ) {
+                    { onLinkContact(conversationId) }
+                } else {
+                    null
+                },
             )
             if (chooserOpen) {
                 ImageChooser(
@@ -469,6 +527,44 @@ fun ThreadRoute(
             }
         }
     }
+
+    UnblockNumberDialog(
+        addresses = unblockRequest,
+        onDismiss = { unblockRequest = null },
+        onConfirm = {
+            unblockRequest = null
+            viewModel.unblockRecipients { unblocked ->
+                Toast.makeText(
+                    context,
+                    if (unblocked) R.string.number_unblocked else R.string.block_unavailable,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+    )
+
+    BlockNumberDialog(
+        request = blockRequest,
+        onDismiss = { blockRequest = null },
+        onConfirm = { addresses, removeMessages ->
+            val group = (blockRequest?.targets?.size ?: 0) >= 2
+            blockRequest = null
+            viewModel.blockNumbers(addresses, removeMessages, group) { blocked ->
+                Toast.makeText(
+                    context,
+                    if (!blocked) {
+                        R.string.block_unavailable
+                    } else if (addresses.size > 1) {
+                        R.string.numbers_blocked
+                    } else {
+                        R.string.number_blocked
+                    },
+                    Toast.LENGTH_SHORT,
+                ).show()
+                if (blocked && removeMessages && !group) onBack()
+            }
+        },
+    )
 
     if (confirmDelete) {
         AlertDialog(
@@ -579,6 +675,11 @@ private fun Composer(
     onPickReply: (String) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSend: () -> Unit,
+    sendingBlocked: Boolean,
+    severalBlocked: Boolean,
+    onUnblock: () -> Unit,
+    onAddContact: (() -> Unit)? = null,
+    onLinkContact: (() -> Unit)? = null,
 ) {
     var repliesOpen by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(TextFieldValue(text)) }
@@ -693,6 +794,15 @@ private fun Composer(
                 }
             }
         }
+        if (sendingBlocked) {
+            BlockedSendNotice(
+                several = severalBlocked,
+                onUnblock = onUnblock,
+                onAddContact = onAddContact,
+                onLink = onLinkContact,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
         Row(verticalAlignment = Alignment.Bottom) {
             OutlinedTextField(
                 value = field,
@@ -709,7 +819,7 @@ private fun Composer(
             )
             IconButton(
                 onClick = onSend,
-                enabled = text.isNotBlank() || attachments.isNotEmpty(),
+                enabled = !sendingBlocked && (text.isNotBlank() || attachments.isNotEmpty()),
                 modifier = Modifier.padding(start = 4.dp),
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.send))

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
 import com.johnmanko.app.steamboat.SteamboatApp
+import com.johnmanko.app.steamboat.data.sms.BlockedNumbers
 import com.johnmanko.app.steamboat.data.sms.MmsPdu
 import kotlinx.coroutines.launch
 
@@ -22,6 +23,10 @@ class MmsReceiver : BroadcastReceiver() {
             try {
                 val retrieved = MmsPdu.parseRetrieved(pdu)
                 if (retrieved != null && !retrieved.from.isNullOrBlank()) {
+                    if (BlockedNumbers.isBlocked(context, retrieved.from)) {
+                        Log.i(TAG, "Ignored a picture message from a blocked number")
+                        return@launch
+                    }
                     app.graph.repository.acceptDeliveredMms(
                         address = retrieved.from,
                         body = retrieved.text,
@@ -35,6 +40,8 @@ class MmsReceiver : BroadcastReceiver() {
                     val notice = MmsPdu.parseNotification(pdu)
                     if (notice == null) {
                         Log.w(TAG, "Unrecognized MMS push (${pdu.size} bytes)")
+                    } else if (!notice.from.isNullOrBlank() && BlockedNumbers.isBlocked(context, notice.from)) {
+                        Log.i(TAG, "Ignored a picture message from a blocked number")
                     } else {
                         MmsDownload(context.applicationContext).enqueue(notice)
                     }

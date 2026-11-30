@@ -1,11 +1,15 @@
 package com.johnmanko.app.steamboat.ui.inbox
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.Composable
 import androidx.paging.cachedIn
+import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
 import com.johnmanko.app.steamboat.data.repo.MessagingRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +23,12 @@ class InboxViewModel(private val repository: MessagingRepository) : ViewModel() 
     val hits = repository.messageHits(query).cachedIn(viewModelScope)
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()
+    var blockedKeys by mutableStateOf(emptySet<String>())
+        private set
+
+    init {
+        reloadBlocked()
+    }
 
     fun onQuery(value: String) {
         query.value = value
@@ -48,6 +58,39 @@ class InboxViewModel(private val repository: MessagingRepository) : ViewModel() 
     suspend fun importLatest() {
         repository.syncContacts()
         repository.importSms()
+    }
+
+    suspend fun members(conversationId: Long): List<ConversationMemberEntity> =
+        repository.conversationMembers(conversationId)
+
+    suspend fun conversation(conversationId: Long) = repository.getConversation(conversationId)
+
+    fun reloadBlocked() {
+        viewModelScope.launch {
+            blockedKeys = repository.blockedMatchKeys()
+        }
+    }
+
+    fun blockNumbers(
+        addresses: List<String>,
+        conversationId: Long,
+        removeMessages: Boolean,
+        group: Boolean,
+        onFinished: (Boolean) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val blocked = repository.blockNumbers(addresses, conversationId, removeMessages, group)
+            blockedKeys = repository.blockedMatchKeys()
+            onFinished(blocked)
+        }
+    }
+
+    fun unblockNumbers(addresses: List<String>, onFinished: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val unblocked = addresses.isNotEmpty() && addresses.all { repository.unblockNumber(it) }
+            blockedKeys = repository.blockedMatchKeys()
+            onFinished(unblocked)
+        }
     }
 
     fun deleteConversations(ids: Collection<Long>) {

@@ -14,7 +14,9 @@ import com.johnmanko.app.steamboat.data.repo.MessagingRepository
 import com.johnmanko.app.steamboat.di.ComposerDraft
 import com.johnmanko.app.steamboat.di.OpenRequestBus
 import com.johnmanko.app.steamboat.domain.PendingAttachment
+import com.johnmanko.app.steamboat.domain.PhoneNumbers
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -38,6 +40,8 @@ class ThreadViewModel(
         private set
     var contactSaved by mutableStateOf<Boolean?>(null)
         private set
+    var blockedAddresses by mutableStateOf<List<String>>(emptyList())
+        private set
 
     init {
         navigator.takeDraft(conversationId)?.let(::prefill)
@@ -51,6 +55,17 @@ class ThreadViewModel(
         viewModelScope.launch {
             navigator.draftReady.collect { id ->
                 if (id == conversationId) navigator.takeDraft(id)?.let(::prefill)
+            }
+        }
+        viewModelScope.launch {
+            combine(conversation, members) { current, people ->
+                if (people.size >= 2) {
+                    people.map { it.address }.filter { it.isNotBlank() }
+                } else {
+                    listOfNotNull(current?.address).filter { it.isNotBlank() }
+                }
+            }.collect { addresses ->
+                applyBlocked(addresses)
             }
         }
         viewModelScope.launch { repository.markRead(conversationId) }
@@ -112,7 +127,36 @@ class ThreadViewModel(
         viewModelScope.launch { repository.discardAttachment(current) }
     }
 
+    fun refreshBlocked() {
+        viewModelScope.launch { applyBlocked(recipientAddresses()) }
+    }
+
+    fun unblockRecipients(onFinished: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val targets = blockedAddresses.toList()
+            val unblocked = targets.isNotEmpty() && targets.all { repository.unblockNumber(it) }
+            applyBlocked(recipientAddresses())
+            onFinished(unblocked)
+        }
+    }
+
+    private suspend fun applyBlocked(addresses: List<String>) {
+        val keys = repository.blockedMatchKeys()
+        blockedAddresses = addresses.filter { PhoneNumbers.matchKey(it) in keys }
+    }
+
+    private fun recipientAddresses(): List<String> {
+        val people = members.value
+        val current = conversation.value
+        return if (people.size >= 2) {
+            people.map { it.address }.filter { it.isNotBlank() }
+        } else {
+            listOfNotNull(current?.address).filter { it.isNotBlank() }
+        }
+    }
+
     fun send() {
+        if (blockedAddresses.isNotEmpty()) return
         val body = composer
         val pending = attachments
         if (body.isBlank() && pending.isEmpty()) return
@@ -131,6 +175,19 @@ class ThreadViewModel(
 
     fun removePerson(matchKey: String) {
         viewModelScope.launch { repository.removePerson(conversationId, matchKey) }
+    }
+
+    fun blockNumbers(
+        addresses: List<String>,
+        removeMessages: Boolean,
+        group: Boolean,
+        onFinished: (Boolean) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val blocked = repository.blockNumbers(addresses, conversationId, removeMessages, group)
+            applyBlocked(recipientAddresses())
+            onFinished(blocked)
+        }
     }
 
     fun delete(onDeleted: () -> Unit) {
