@@ -16,7 +16,9 @@ import com.johnmanko.app.steamboat.data.db.ContactEntity
 import com.johnmanko.app.steamboat.data.sample.SampleInbox
 import com.johnmanko.app.steamboat.data.db.ConversationEntity
 import com.johnmanko.app.steamboat.data.db.MessageEntity
+import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
 import com.johnmanko.app.steamboat.data.sms.AttachmentStore
+import com.johnmanko.app.steamboat.data.sms.BlockedNumbers
 import com.johnmanko.app.steamboat.data.sms.MessageTransport
 import com.johnmanko.app.steamboat.data.sms.MmsArchive
 import com.johnmanko.app.steamboat.data.sms.MmsBudget
@@ -103,6 +105,8 @@ class MessagingRepository(
 
     fun observeConversation(id: Long) = store.observeConversation(id)
 
+    suspend fun getConversation(id: Long) = withContext(Dispatchers.IO) { store.getConversation(id) }
+
     fun observeMembers(id: Long) = store.observeMembers(id)
 
     suspend fun installSampleInbox(): Boolean = withContext(Dispatchers.IO) {
@@ -120,7 +124,13 @@ class MessagingRepository(
     suspend fun importSms() = withContext(Dispatchers.IO) {
         importMutex.withLock {
             if (!smsImporter.canRead()) return@withLock
-            smsImporter.readAll { page -> store.importMessages(page) }
+            val blocked = HashMap<String, Boolean>()
+            smsImporter.readAll { page ->
+                val visible = page.filterNot { row ->
+                    !row.outgoing && blocked.getOrPut(row.address) { BlockedNumbers.isBlocked(context, row.address) }
+                }
+                store.importMessages(visible)
+            }
             store.refreshAllUnread()
             store.relinkContacts()
         }
@@ -186,6 +196,43 @@ class MessagingRepository(
         store.unlink(conversationId)
     }
 
+    suspend fun conversationMembers(conversationId: Long): List<ConversationMemberEntity> =
+        withContext(Dispatchers.IO) { store.listMembers(conversationId) }
+
+    /**
+     * Blocks each number. For a group, [removeMessages] drops only those people's
+     * messages. For one person, it removes the conversation.
+     */
+    suspend fun blockNumbers(
+        addresses: List<String>,
+        conversationId: Long,
+        removeMessages: Boolean,
+        group: Boolean,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val blocked = addresses.filter { BlockedNumbers.block(context, it) }
+        if (blocked.isNotEmpty() && removeMessages) {
+            if (group) {
+                deleteMessagesFrom(conversationId, blocked)
+            } else {
+                deleteConversation(conversationId)
+            }
+        }
+        blocked.isNotEmpty()
+    }
+
+    suspend fun blockedMatchKeys(): Set<String> = withContext(Dispatchers.IO) {
+        BlockedNumbers.matchKeys(context)
+    }
+
+    suspend fun unblockNumber(address: String): Boolean = withContext(Dispatchers.IO) {
+        BlockedNumbers.unblock(context, address)
+    }
+
+    suspend fun deleteMessagesFrom(conversationId: Long, addresses: List<String>) = withContext(Dispatchers.IO) {
+        val keys = addresses.map { PhoneNumbers.matchKey(it) }.filter { it.isNotEmpty() }
+        store.deleteMessagesFrom(conversationId, keys)
+    }
+
     suspend fun deleteConversation(conversationId: Long) = withContext(Dispatchers.IO) {
         val conversation = store.getConversation(conversationId) ?: return@withContext
         val group = store.memberAddresses(conversationId).size >= 2
@@ -244,6 +291,8 @@ class MessagingRepository(
         val body = rawBody.trim()
         if ((body.isEmpty() && media.isEmpty()) || body.length > MAX_BODY) return@withContext
         val conversation = store.getConversation(conversationId) ?: return@withContext
+        val addresses = destinations(conversation)
+        if (addresses.any { BlockedNumbers.isBlocked(context, it) }) return@withContext
         val sentAt = System.currentTimeMillis()
         val first = media.firstOrNull()
         val messageId = store.addMessage(
@@ -285,8 +334,10 @@ class MessagingRepository(
         }
         if (!message.outgoing) return@withContext
         val conversation = store.getConversation(message.conversationId) ?: return@withContext
+        val addresses = destinations(conversation)
+        if (addresses.any { BlockedNumbers.isBlocked(context, it) }) return@withContext
         store.updateStatus(messageId, MessageStatus.SENDING)
-        dispatch(messageId, destinations(conversation), message.body, message.mediaParts())
+        dispatch(messageId, addresses, message.body, message.mediaParts())
     }
 
     private suspend fun destinations(conversation: ConversationEntity): List<String> {
@@ -355,6 +406,10 @@ class MessagingRepository(
     }
 
     suspend fun acceptDeliveredSms(address: String, body: String, sentAt: Long) {
+        if (BlockedNumbers.isBlocked(context, address)) {
+            Log.i(TAG, "Ignored a text from a blocked number")
+            return
+        }
         Log.i(TAG, "Incoming SMS from $address: $body")
         val providerKey = withContext(Dispatchers.IO) {
             smsSender.archiveIncoming(address, body, sentAt)
@@ -372,6 +427,10 @@ class MessagingRepository(
         existingMessageId: Long = -1L,
         mediaParts: List<Pair<String, ByteArray>> = emptyList(),
     ) = withContext(Dispatchers.IO) {
+        if (BlockedNumbers.isBlocked(context, address)) {
+            Log.i(TAG, "Ignored a picture message from a blocked number")
+            return@withContext
+        }
         val incoming = mediaParts.filter { it.second.isNotEmpty() }.ifEmpty {
             if (media != null && media.isNotEmpty() && !mediaMime.isNullOrBlank()) {
                 listOf(mediaMime to media)

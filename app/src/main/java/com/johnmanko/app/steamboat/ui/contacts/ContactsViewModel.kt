@@ -24,6 +24,12 @@ class ContactsViewModel(private val repository: MessagingRepository) : ViewModel
         private set
     var messageNumber by mutableStateOf<String?>(null)
         private set
+    var blockedKeys by mutableStateOf(emptySet<String>())
+        private set
+
+    init {
+        reloadBlocked()
+    }
 
     fun onQuery(value: String) {
         query.value = value
@@ -31,12 +37,14 @@ class ContactsViewModel(private val repository: MessagingRepository) : ViewModel
     }
 
     fun messageTypedNumber(number: String, onReady: (Long) -> Unit) {
+        if (PhoneNumbers.matchKey(number) in blockedKeys) return
         viewModelScope.launch {
             onReady(repository.openConversation(PhoneNumbers.display(number)))
         }
     }
 
     fun toggle(contact: ContactEntity) {
+        if (contact.matchKey in blockedKeys) return
         selected = if (selected.any { it.matchKey == contact.matchKey }) {
             selected.filterNot { it.matchKey == contact.matchKey }
         } else {
@@ -67,6 +75,21 @@ class ContactsViewModel(private val repository: MessagingRepository) : ViewModel
         viewModelScope.launch {
             repository.syncContacts()
             messageNumber = PhoneNumbers.newContactNumber(query.value)
+            blockedKeys = repository.blockedMatchKeys()
+        }
+    }
+
+    fun reloadBlocked() {
+        viewModelScope.launch {
+            blockedKeys = repository.blockedMatchKeys()
+        }
+    }
+
+    fun unblock(number: String, onFinished: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val unblocked = repository.unblockNumber(number)
+            if (unblocked) blockedKeys = blockedKeys - PhoneNumbers.matchKey(number)
+            onFinished(unblocked)
         }
     }
 

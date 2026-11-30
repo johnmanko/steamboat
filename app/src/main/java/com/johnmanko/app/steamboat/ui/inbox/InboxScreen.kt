@@ -5,6 +5,7 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,13 +32,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -58,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -91,12 +96,19 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.db.ConversationEntity
+import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
 import com.johnmanko.app.steamboat.data.prefs.NotificationPreferences
 import com.johnmanko.app.steamboat.domain.AlertPolicy
 import com.johnmanko.app.steamboat.ui.notify.alertClueLabel
 import com.johnmanko.app.steamboat.ui.notify.alertIcon
 import com.johnmanko.app.steamboat.data.db.MessageSearchHit
 import com.johnmanko.app.steamboat.data.sms.isDefaultSmsApp
+import com.johnmanko.app.steamboat.domain.PhoneNumbers
+import com.johnmanko.app.steamboat.ui.block.BlockNumberDialog
+import com.johnmanko.app.steamboat.ui.block.BlockRequest
+import com.johnmanko.app.steamboat.ui.block.BlockTarget
+import com.johnmanko.app.steamboat.ui.block.UnblockNumberDialog
+import com.johnmanko.app.steamboat.ui.block.blockTargets
 import com.johnmanko.app.steamboat.ui.components.PastelAvatar
 import com.johnmanko.app.steamboat.ui.theme.LocalThemeWash
 import com.johnmanko.app.steamboat.ui.theme.quieterOn
@@ -107,6 +119,7 @@ import com.johnmanko.app.steamboat.ui.format.formatConversationTime
 import com.johnmanko.app.steamboat.ui.format.formatPhone
 import com.johnmanko.app.steamboat.ui.format.textExcerpt
 import androidx.compose.foundation.lazy.LazyColumn
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -182,6 +195,7 @@ fun InboxRoute(
             if (event == Lifecycle.Event.ON_RESUME) {
                 recheckSetup = !recheckSetup
                 conversations.refresh()
+                viewModel.reloadBlocked()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -201,7 +215,22 @@ fun InboxRoute(
     }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var blockRequest by remember { mutableStateOf<BlockRequest?>(null) }
+    var unblockRequest by remember { mutableStateOf<List<String>?>(null) }
+    val scope = rememberCoroutineScope()
     val selecting = selectedIds.isNotEmpty()
+    val selectedId = selectedIds.singleOrNull()
+    var selectedFullyBlocked by remember(selectedId) { mutableStateOf(false) }
+    LaunchedEffect(selectedId, viewModel.blockedKeys) {
+        val id = selectedId
+        if (id == null) {
+            selectedFullyBlocked = false
+            return@LaunchedEffect
+        }
+        val conversation = viewModel.conversation(id)
+        val members = viewModel.members(id)
+        selectedFullyBlocked = fullyBlocked(conversation, members, viewModel.blockedKeys)
+    }
     BackHandler(enabled = selecting && !confirmDelete) {
         selectedIds = emptySet()
     }
@@ -216,8 +245,29 @@ fun InboxRoute(
             if (selecting) {
                 SelectionBar(
                     count = selectedIds.size,
+                    unblock = selectedFullyBlocked,
                     onExit = { selectedIds = emptySet() },
                     onDelete = { confirmDelete = true },
+                    onBlock = {
+                        val id = selectedIds.singleOrNull() ?: return@SelectionBar
+                        scope.launch {
+                            val conversation = viewModel.conversation(id) ?: return@launch
+                            val members = viewModel.members(id)
+                            val targets = blockTargets(
+                                title = conversation.title,
+                                address = conversation.address,
+                                members = members,
+                            )
+                            if (selectedFullyBlocked) {
+                                val blocked = targets
+                                    .map { it.address }
+                                    .filter { PhoneNumbers.matchKey(it) in viewModel.blockedKeys }
+                                if (blocked.isNotEmpty()) unblockRequest = blocked
+                            } else if (targets.isNotEmpty()) {
+                                blockRequest = BlockRequest(id, targets)
+                            }
+                        }
+                    },
                 )
             } else if (searchOpen) {
                 SearchField(
@@ -304,6 +354,7 @@ fun InboxRoute(
                         conversations = conversations,
                         listState = listState,
                         alerts = alerts,
+                        blockedKeys = viewModel.blockedKeys,
                         query = query,
                         selecting = selecting,
                         selectedIds = selectedIds,
@@ -355,6 +406,46 @@ fun InboxRoute(
             },
         )
     }
+
+    UnblockNumberDialog(
+        addresses = unblockRequest,
+        onDismiss = { unblockRequest = null },
+        onConfirm = {
+            val addresses = unblockRequest.orEmpty()
+            unblockRequest = null
+            viewModel.unblockNumbers(addresses) { unblocked ->
+                Toast.makeText(
+                    context,
+                    if (unblocked) R.string.number_unblocked else R.string.block_unavailable,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+    )
+
+    BlockNumberDialog(
+        request = blockRequest,
+        onDismiss = { blockRequest = null },
+        onConfirm = { addresses, removeMessages ->
+            val request = blockRequest ?: return@BlockNumberDialog
+            val group = request.targets.size >= 2
+            blockRequest = null
+            viewModel.blockNumbers(addresses, request.conversationId, removeMessages, group) { blocked ->
+                if (blocked && removeMessages && !group) selectedIds = emptySet()
+                Toast.makeText(
+                    context,
+                    if (!blocked) {
+                        R.string.block_unavailable
+                    } else if (addresses.size > 1) {
+                        R.string.numbers_blocked
+                    } else {
+                        R.string.number_blocked
+                    },
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+    )
 }
 
 @Composable
@@ -446,8 +537,10 @@ private fun SetupBanner(
 @Composable
 private fun SelectionBar(
     count: Int,
+    unblock: Boolean,
     onExit: () -> Unit,
     onDelete: () -> Unit,
+    onBlock: () -> Unit,
 ) {
     TopAppBar(
         title = { Text(pluralStringResource(R.plurals.selected_count, count, count)) },
@@ -460,6 +553,12 @@ private fun SelectionBar(
             }
         },
         actions = {
+            IconButton(onClick = onBlock, enabled = count == 1) {
+                Icon(
+                    if (unblock) Icons.Filled.LockOpen else Icons.Filled.Block,
+                    contentDescription = stringResource(if (unblock) R.string.unblock else R.string.block_number),
+                )
+            }
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Filled.Delete,
@@ -476,6 +575,7 @@ private fun ConversationList(
     conversations: LazyPagingItems<ConversationEntity>,
     listState: LazyListState,
     alerts: Map<Long, AlertPolicy>,
+    blockedKeys: Set<String>,
     query: String,
     selecting: Boolean,
     selectedIds: Set<Long>,
@@ -527,6 +627,7 @@ private fun ConversationList(
                     ConversationRow(
                         conversation,
                         alert = alerts[conversation.id],
+                        blocked = hasBlockedNumber(conversation, blockedKeys),
                         selected = picked,
                         onClick = {
                             if (selecting) onToggle(conversation.id) else onOpenThread(conversation.id)
@@ -645,6 +746,7 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
 private fun ConversationRow(
     conversation: ConversationEntity,
     alert: AlertPolicy?,
+    blocked: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -684,13 +786,30 @@ private fun ConversationRow(
                 .weight(1f)
                 .padding(horizontal = 12.dp),
         ) {
-            Text(
-                text = conversation.title.ifBlank { formatPhone(conversation.address) },
-                style = MaterialTheme.typography.titleMedium,
-                color = nameColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = conversation.title.ifBlank { formatPhone(conversation.address) },
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = nameColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (blocked) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.blocked_pill),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
             Text(
                 text = conversation.snippet,
                 style = MaterialTheme.typography.bodyMedium,
@@ -734,6 +853,35 @@ private fun ConversationRow(
             }
         }
     }
+}
+
+private fun recipientKeys(
+    conversation: ConversationEntity?,
+    members: List<ConversationMemberEntity>,
+): List<String> {
+    if (members.size >= 2) return members.map { it.matchKey }.filter { it.isNotBlank() }
+    val key = conversation?.matchKey
+        ?.takeIf { it.isNotBlank() && !it.startsWith("g:") }
+        ?: PhoneNumbers.matchKey(conversation?.address.orEmpty())
+    return listOf(key).filter { it.isNotBlank() }
+}
+
+private fun fullyBlocked(
+    conversation: ConversationEntity?,
+    members: List<ConversationMemberEntity>,
+    blocked: Set<String>,
+): Boolean {
+    val keys = recipientKeys(conversation, members)
+    return keys.isNotEmpty() && keys.all { it in blocked }
+}
+
+private fun hasBlockedNumber(conversation: ConversationEntity, blocked: Set<String>): Boolean {
+    val keys = if (conversation.matchKey.startsWith("g:")) {
+        conversation.matchKey.removePrefix("g:").split(',')
+    } else {
+        listOf(conversation.matchKey)
+    }
+    return keys.any { it.isNotBlank() && it in blocked }
 }
 
 private fun Context.findActivity(): ComponentActivity {

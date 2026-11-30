@@ -41,6 +41,9 @@ class MessageStore(private val database: SteamboatDatabase) {
     suspend fun memberAddresses(conversationId: Long): List<String> =
         members.list(conversationId).map { it.address }
 
+    suspend fun listMembers(conversationId: Long): List<ConversationMemberEntity> =
+        members.list(conversationId)
+
     fun conversationPaging() = conversations.paging()
 
     fun searchConversations(query: String) = conversations.search(query)
@@ -91,6 +94,29 @@ class MessageStore(private val database: SteamboatDatabase) {
     }
 
     suspend fun providerKeys(conversationId: Long): List<String> = messages.providerKeys(conversationId)
+
+    /** Removes messages those people sent in this group. Other messages stay. */
+    suspend fun deleteMessagesFrom(conversationId: Long, matchKeys: Collection<String>) {
+        val keys = matchKeys.filter { it.isNotBlank() }.distinct()
+        if (keys.isEmpty()) return
+        database.withWriteTransaction {
+            val doomed = messages.fromSenders(conversationId, keys)
+            if (doomed.isEmpty()) return@withWriteTransaction
+            val tombstones = doomed
+                .mapNotNull { it.providerKey?.takeIf { key -> key.isNotBlank() } }
+                .distinct()
+                .map { DeletedMessageEntity(providerKey = it) }
+            if (tombstones.isNotEmpty()) deletedMessages.insertAll(tombstones)
+            messages.deleteByIds(doomed.map { it.id })
+            val latest = messages.latest(conversationId, limit = 1).firstOrNull()
+            if (latest == null) {
+                conversations.replaceSnippet(conversationId, "", 0)
+            } else {
+                conversations.replaceSnippet(conversationId, latest.listSnippet(), latest.sentAt)
+            }
+            conversations.refreshUnread(conversationId)
+        }
+    }
 
     /** Remembers system message ids, then removes the thread. Import will skip those ids. */
     suspend fun suppressAndDelete(id: Long, providerKeys: List<String>) {
