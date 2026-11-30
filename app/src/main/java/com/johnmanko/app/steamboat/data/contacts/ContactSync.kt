@@ -19,6 +19,8 @@ class ContactSync(private val context: Context) {
             ContactsContract.CommonDataKinds.Phone.LOOKUP_KEY,
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
             ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.TYPE,
+            ContactsContract.CommonDataKinds.Phone.LABEL,
             ContactsContract.CommonDataKinds.Phone.PHOTO_URI,
         )
         val cursor = context.contentResolver.query(
@@ -35,6 +37,8 @@ class ContactSync(private val context: Context) {
             val lookupIndex = it.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.LOOKUP_KEY)
             val nameIndex = it.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
             val numberIndex = it.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            val typeIndex = it.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.TYPE)
+            val labelIndex = it.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.LABEL)
             val photoIndex = it.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.PHOTO_URI)
             while (it.moveToNext()) {
                 val number = it.getString(numberIndex) ?: continue
@@ -49,6 +53,8 @@ class ContactSync(private val context: Context) {
                     phoneNumber = number,
                     matchKey = matchKey,
                     photoUri = it.getString(photoIndex),
+                    phoneType = if (it.isNull(typeIndex)) -1 else it.getInt(typeIndex),
+                    phoneLabel = it.getString(labelIndex).orEmpty(),
                 )
             }
         }

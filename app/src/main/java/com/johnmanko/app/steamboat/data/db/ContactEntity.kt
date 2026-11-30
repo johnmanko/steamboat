@@ -15,4 +15,8 @@ data class ContactEntity(
     val phoneNumber: String,
     val matchKey: String,
     val photoUri: String?,
+    /** ContactsContract phone type. `-1` means the type has not been read yet. */
+    val phoneType: Int = -1,
+    /** Custom label used when [phoneType] is `TYPE_CUSTOM`, such as iPad. */
+    val phoneLabel: String = "",
 )

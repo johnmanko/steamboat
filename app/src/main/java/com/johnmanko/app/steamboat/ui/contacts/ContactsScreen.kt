@@ -68,6 +68,8 @@ import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
 import com.johnmanko.app.steamboat.ui.format.formatPhone
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -329,9 +331,12 @@ private fun ContactRow(
     onUnblock: () -> Unit,
     onClick: () -> Unit,
 ) {
+    val resources = LocalContext.current.resources
+    val kind = phoneKind(resources, contact.phoneType, contact.phoneLabel)
     SelectableRow(
         title = contact.displayName,
         subtitle = formatPhone(contact.phoneNumber),
+        kind = kind,
         avatarKey = contact.matchKey,
         selected = selected,
         blocked = blocked,
@@ -347,6 +352,7 @@ private fun SelectableRow(
     avatarKey: String,
     selected: Boolean,
     onClick: () -> Unit,
+    kind: PhoneKind? = null,
     blocked: Boolean = false,
     onUnblock: () -> Unit = {},
 ) {
@@ -370,11 +376,19 @@ private fun SelectableRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = subtitle,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (kind != null) {
+                            PhoneKindPill(kind)
+                        }
+                    }
                 }
             }
         }
@@ -390,6 +404,38 @@ private fun SelectableRow(
                 Icons.Filled.Check,
                 contentDescription = null,
                 modifier = Modifier.padding(start = 8.dp).size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhoneKindPill(kind: PhoneKind) {
+    val color = MaterialTheme.colorScheme.onSecondaryContainer
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.padding(start = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (kind.icon != null) {
+                Icon(
+                    imageVector = kind.icon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .size(14.dp),
+                    tint = color,
+                )
+            }
+            Text(
+                text = kind.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = color,
+                maxLines = 1,
             )
         }
     }

@@ -105,6 +105,7 @@ class SampleInbox(
             phoneNumber = person.number,
             matchKey = key,
             photoUri = null,
+            phoneType = ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE,
         )
     }
 
