@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -145,7 +146,7 @@ fun ContactsRoute(
                     }
                 },
                 actions = {
-                    if (choosingRecipient && viewModel.selected.isNotEmpty()) {
+                    if (choosingRecipient && (viewModel.selected.isNotEmpty() || viewModel.added.isNotEmpty())) {
                         TextButton(onClick = { viewModel.startSelected(onOpenThread) }) {
                             Text(stringResource(R.string.message_selected))
                         }
@@ -179,35 +180,44 @@ fun ContactsRoute(
                 singleLine = true,
             )
             val typedNumber = viewModel.messageNumber
-            val typedBlocked = typedNumber != null &&
-                PhoneNumbers.matchKey(typedNumber) in viewModel.blockedKeys
-            if (choosingRecipient && viewModel.selected.isEmpty() && typedNumber != null) {
-                if (typedBlocked) {
-                    BlockedSendNotice(
-                        several = false,
-                        onUnblock = { askUnblock(typedNumber) },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                } else {
-                    Button(
-                        onClick = { viewModel.messageTypedNumber(typedNumber, onOpenThread) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                    ) { Text(stringResource(R.string.message_number, formatPhone(typedNumber))) }
-                }
+            val typedKey = typedNumber?.let(PhoneNumbers::matchKey).orEmpty()
+            val typedBlocked = typedKey.isNotEmpty() && typedKey in viewModel.blockedKeys
+            val shownContact = typedKey.isNotEmpty() && (0 until contacts.itemCount).any { index ->
+                contacts[index]?.matchKey == typedKey
             }
+            val alreadyChosen = typedKey.isNotEmpty() && (
+                viewModel.added.any { it.matchKey == typedKey } ||
+                    viewModel.selected.any { it.matchKey == typedKey }
+                )
+            if (choosingRecipient && typedNumber != null && typedBlocked) {
+                BlockedSendNotice(
+                    several = false,
+                    onUnblock = { askUnblock(typedNumber) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            if (choosingRecipient && typedNumber != null) {
+                Button(
+                    onClick = viewModel::addTypedNumber,
+                    enabled = !typedBlocked && !shownContact && !viewModel.typedMatchesContact && !alreadyChosen,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) { Text(stringResource(R.string.add_recipient, formatPhone(typedNumber))) }
+            }
+            val pinned = choosingRecipient && (viewModel.added.isNotEmpty() || viewModel.selected.isNotEmpty())
+            val refresh = contacts.loadState.refresh
             when {
-                contacts.loadState.refresh is LoadState.Loading && contacts.itemCount == 0 -> {
+                refresh is LoadState.Loading && contacts.itemCount == 0 && !pinned -> {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
                 }
-                contacts.itemCount == 0 && contacts.loadState.refresh is LoadState.NotLoading -> {
+                contacts.itemCount == 0 && refresh is LoadState.NotLoading && !pinned && typedNumber == null -> {
                     Column(Modifier.padding(24.dp).weight(1f)) {
                         Text(stringResource(if (query.isBlank()) R.string.no_contacts else R.string.no_matches))
                         val typed = PhoneNumbers.newContactNumber(query)
-                        if (choosingRecipient && typed != null) {
+                        if (choosingRecipient && typed != null && !typedBlocked) {
                             Button(
                                 onClick = { addTypedNumber(typed) },
                                 modifier = Modifier.padding(top = 12.dp),
@@ -220,12 +230,53 @@ fun ContactsRoute(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
+                        if (choosingRecipient) {
+                            items(viewModel.added, key = { "added:${it.matchKey}" }) { number ->
+                                SelectableRow(
+                                    title = number.address,
+                                    subtitle = null,
+                                    avatarKey = number.matchKey,
+                                    selected = true,
+                                    onClick = { viewModel.removeAdded(number.matchKey) },
+                                )
+                            }
+                            items(viewModel.selected, key = { "picked:${it.matchKey}" }) { contact ->
+                                ContactRow(
+                                    contact = contact,
+                                    selected = true,
+                                    blocked = false,
+                                    onUnblock = {},
+                                    onClick = { viewModel.toggle(contact) },
+                                )
+                            }
+                            if (pinned) {
+                                item(key = "contacts-header") {
+                                    Text(
+                                        text = stringResource(R.string.contacts_title),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        if (contacts.itemCount == 0 && refresh is LoadState.NotLoading) {
+                            item(key = "empty") {
+                                Text(
+                                    text = stringResource(if (query.isBlank()) R.string.no_contacts else R.string.no_matches),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
                         items(
                             count = contacts.itemCount,
                             key = contacts.itemKey { "${it.lookupKey}:${it.matchKey}" },
                             contentType = contacts.itemContentType { "contact" },
                         ) { index ->
                             val contact = contacts[index] ?: return@items
+                            if (choosingRecipient && viewModel.selected.any { it.matchKey == contact.matchKey }) {
+                                return@items
+                            }
                             val picked = viewModel.selected.any { it.matchKey == contact.matchKey }
                             val blocked = choosingRecipient && contact.matchKey in viewModel.blockedKeys
                             ContactRow(
@@ -278,6 +329,27 @@ private fun ContactRow(
     onUnblock: () -> Unit,
     onClick: () -> Unit,
 ) {
+    SelectableRow(
+        title = contact.displayName,
+        subtitle = formatPhone(contact.phoneNumber),
+        avatarKey = contact.matchKey,
+        selected = selected,
+        blocked = blocked,
+        onUnblock = onUnblock,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun SelectableRow(
+    title: String,
+    subtitle: String?,
+    avatarKey: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    blocked: Boolean = false,
+    onUnblock: () -> Unit = {},
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -289,19 +361,21 @@ private fun ContactRow(
             modifier = Modifier.weight(1f).alpha(if (blocked) 0.38f else 1f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PastelAvatar(title = contact.displayName, key = contact.matchKey, size = 44.dp)
+            PastelAvatar(title = title, key = avatarKey, size = 44.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(
-                    text = contact.displayName,
+                    text = title,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = formatPhone(contact.phoneNumber),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         if (blocked) {

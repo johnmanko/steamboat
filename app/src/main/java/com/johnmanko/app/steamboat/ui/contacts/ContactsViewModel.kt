@@ -15,6 +15,8 @@ import com.johnmanko.app.steamboat.domain.PhoneNumbers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
+data class AddedNumber(val matchKey: String, val address: String)
+
 enum class ContactsMode { NewMessage, Link, Add, Forward }
 
 class ContactsViewModel(private val repository: MessagingRepository) : ViewModel() {
@@ -24,8 +26,14 @@ class ContactsViewModel(private val repository: MessagingRepository) : ViewModel
         private set
     var messageNumber by mutableStateOf<String?>(null)
         private set
+    var added by mutableStateOf(emptyList<AddedNumber>())
+        private set
+    /** True when the typed number belongs to a contact. */
+    var typedMatchesContact by mutableStateOf(false)
+        private set
     var blockedKeys by mutableStateOf(emptySet<String>())
         private set
+    private var matchGeneration = 0
 
     init {
         reloadBlocked()
@@ -33,14 +41,31 @@ class ContactsViewModel(private val repository: MessagingRepository) : ViewModel
 
     fun onQuery(value: String) {
         query.value = value
-        messageNumber = PhoneNumbers.newContactNumber(value)
+        val number = PhoneNumbers.newContactNumber(value)
+        messageNumber = number
+        val key = number?.let(PhoneNumbers::matchKey).orEmpty()
+        val generation = ++matchGeneration
+        if (key.isEmpty()) {
+            typedMatchesContact = false
+            return
+        }
+        viewModelScope.launch {
+            val matches = repository.hasContact(key)
+            if (generation == matchGeneration) typedMatchesContact = matches
+        }
     }
 
-    fun messageTypedNumber(number: String, onReady: (Long) -> Unit) {
-        if (PhoneNumbers.matchKey(number) in blockedKeys) return
-        viewModelScope.launch {
-            onReady(repository.openConversation(PhoneNumbers.display(number)))
+    fun addTypedNumber() {
+        val raw = messageNumber ?: return
+        val key = PhoneNumbers.matchKey(raw)
+        if (key.isEmpty() || key in blockedKeys || typedMatchesContact) return
+        if (added.none { it.matchKey == key } && selected.none { it.matchKey == key }) {
+            added = added + AddedNumber(key, PhoneNumbers.display(raw))
         }
+    }
+
+    fun removeAdded(matchKey: String) {
+        added = added.filterNot { it.matchKey == matchKey }
     }
 
     fun toggle(contact: ContactEntity) {
@@ -54,14 +79,11 @@ class ContactsViewModel(private val repository: MessagingRepository) : ViewModel
 
     fun startSelected(onReady: (Long) -> Unit) {
         val people = selected
-        if (people.isEmpty()) return
+        val numbers = added.map { it.address }
+        if (people.isEmpty() && numbers.isEmpty()) return
         viewModelScope.launch {
-            val id = if (people.size == 1) {
-                repository.openConversation(people.first())
-            } else {
-                repository.openGroup(people)
-            }
-            onReady(id)
+            val id = repository.openRecipients(people, numbers)
+            if (id > 0L) onReady(id)
         }
     }
 
@@ -74,7 +96,12 @@ class ContactsViewModel(private val repository: MessagingRepository) : ViewModel
     fun refresh() {
         viewModelScope.launch {
             repository.syncContacts()
-            messageNumber = PhoneNumbers.newContactNumber(query.value)
+            val number = PhoneNumbers.newContactNumber(query.value)
+            messageNumber = number
+            val key = number?.let(PhoneNumbers::matchKey).orEmpty()
+            val generation = matchGeneration
+            val matches = key.isNotEmpty() && repository.hasContact(key)
+            if (generation == matchGeneration) typedMatchesContact = matches
             blockedKeys = repository.blockedMatchKeys()
         }
     }
