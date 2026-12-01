@@ -19,6 +19,9 @@
     <string name="about_source_value">github.com/johnmanko/steamboat</string>
     <string name="about_license">License</string>
     <string name="about_license_value">GNU General Public License v3</string>
+    <string name="about_donate">Donations keep development active. You can sponsor this project on GitHub.</string>
+    <string name="about_sponsor">Sponsor on GitHub</string>
+    <string name="about_sponsor_value">github.com/sponsors/johnmanko</string>
     <string name="theme">Theme</string>
     <string name="themes_title">Themes</string>
     <string name="theme_system">System</string>
