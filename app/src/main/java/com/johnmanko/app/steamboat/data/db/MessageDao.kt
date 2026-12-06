@@ -40,7 +40,10 @@ interface MessageDao {
                messages.sentAt AS sentAt,
                conversations.title AS title,
                conversations.address AS address,
-               conversations.matchKey AS matchKey
+               conversations.matchKey AS matchKey,
+               messages.mediaPath AS mediaPath,
+               messages.mediaMime AS mediaMime,
+               messages.attachments AS attachments
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
         WHERE messages.body LIKE '%' || :query || '%' ESCAPE '\'
@@ -57,18 +60,44 @@ interface MessageDao {
                messages.sentAt AS sentAt,
                conversations.title AS title,
                conversations.address AS address,
-               conversations.matchKey AS matchKey
+               conversations.matchKey AS matchKey,
+               messages.mediaPath AS mediaPath,
+               messages.mediaMime AS mediaMime,
+               messages.attachments AS attachments
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
-        WHERE messages.pinnedAt > 0
-          AND (
+        WHERE (
             :query = ''
             OR messages.body LIKE '%' || :query || '%' ESCAPE '\'
           )
-        ORDER BY messages.pinnedAt DESC, messages.sentAt DESC, messages.id DESC
+          AND (:pinnedOnly = 0 OR messages.pinnedAt > 0)
+          AND (
+            :media = 0
+            OR messages.mediaMime LIKE 'image/%'
+            OR messages.mediaMime LIKE 'video/%'
+            OR messages.mediaMime LIKE 'audio/%'
+            OR (
+              messages.mediaPath IS NOT NULL
+              AND (messages.mediaMime IS NULL OR messages.mediaMime = '')
+            )
+            OR messages.attachments LIKE 'image/%'
+            OR messages.attachments LIKE '%' || char(10) || 'image/%'
+            OR messages.attachments LIKE 'video/%'
+            OR messages.attachments LIKE '%' || char(10) || 'video/%'
+            OR messages.attachments LIKE 'audio/%'
+            OR messages.attachments LIKE '%' || char(10) || 'audio/%'
+          )
+        ORDER BY
+            CASE WHEN :pinnedOnly = 1 THEN messages.pinnedAt ELSE 0 END DESC,
+            messages.sentAt DESC,
+            messages.id DESC
         """,
     )
-    fun searchPinned(query: String): PagingSource<Int, MessageSearchHit>
+    fun searchFiltered(
+        query: String,
+        pinnedOnly: Int,
+        media: Int,
+    ): PagingSource<Int, MessageSearchHit>
 
     @Query(
         """

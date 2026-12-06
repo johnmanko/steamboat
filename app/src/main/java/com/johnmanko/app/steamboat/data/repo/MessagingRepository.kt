@@ -100,15 +100,22 @@ class MessagingRepository(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun messageHits(query: Flow<String>, pinnedOnly: Flow<Boolean>): Flow<PagingData<MessageSearchHit>> =
-        combine(query, pinnedOnly) { raw, pinned -> raw to pinned }.flatMapLatest { (raw, pinned) ->
-            val pattern = PhoneNumbers.likePattern(raw)
-            when {
-                pinned -> Pager(PagingConfigs.lists) { store.searchPinnedMessages(pattern) }.flow
-                pattern.isEmpty() -> flowOf(PagingData.empty())
-                else -> Pager(PagingConfigs.lists) { store.searchMessages(pattern) }.flow
+    fun messageHits(
+        query: Flow<String>,
+        pinnedOnly: Flow<Boolean>,
+        mediaOnly: Flow<Boolean>,
+    ): Flow<PagingData<MessageSearchHit>> =
+        combine(query, pinnedOnly, mediaOnly) { raw, pinned, media -> Triple(raw, pinned, media) }
+            .flatMapLatest { (raw, pinned, media) ->
+                val pattern = PhoneNumbers.likePattern(raw)
+                when {
+                    pinned || media -> Pager(PagingConfigs.lists) {
+                        store.searchFiltered(pattern, pinned, media)
+                    }.flow
+                    pattern.isEmpty() -> flowOf(PagingData.empty())
+                    else -> Pager(PagingConfigs.lists) { store.searchMessages(pattern) }.flow
+                }
             }
-        }
 
     fun observeConversation(id: Long) = store.observeConversation(id)
 
