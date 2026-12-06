@@ -171,6 +171,21 @@ interface ConversationDao {
     )
     suspend fun linkMatchingContacts()
 
+    /** Copies the latest contact photo onto every thread linked to that contact. */
+    @Query(
+        """
+        UPDATE conversations
+        SET photoUri = (
+            SELECT photoUri FROM contacts
+            WHERE contacts.lookupKey = conversations.contactLookupKey
+            ORDER BY displayName
+            LIMIT 1
+        )
+        WHERE contactLookupKey IS NOT NULL
+        """,
+    )
+    suspend fun refreshContactPhotos()
+
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun delete(id: Long)
 
