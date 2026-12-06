@@ -283,6 +283,10 @@ class MessagingRepository(
         store.clearDraft(conversationId)
     }
 
+    suspend fun setPinned(conversationId: Long, pinned: Boolean) = withContext(Dispatchers.IO) {
+        store.setPinned(conversationId, pinned)
+    }
+
     suspend fun markRead(conversationId: Long) = withContext(Dispatchers.IO) {
         store.markRead(conversationId)
         notifications.cancel(conversationId)

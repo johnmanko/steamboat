@@ -25,7 +25,10 @@ data class ConversationEntity(
     val draftBody: String = "",
     val draftAttachments: String = "",
     val draftAt: Long = 0,
+    val pinnedAt: Long = 0,
 ) {
     fun hasDraft(): Boolean =
         draftAt > 0L && (draftBody.isNotBlank() || draftAttachments.isNotBlank())
+
+    fun isPinned(): Boolean = pinnedAt > 0L
 }

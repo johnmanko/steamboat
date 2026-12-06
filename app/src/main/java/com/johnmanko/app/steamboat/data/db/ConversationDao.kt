@@ -23,8 +23,13 @@ interface ConversationDao {
     @Query(
         """
         SELECT * FROM conversations
-        ORDER BY CASE WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN 1 ELSE 0 END DESC,
-                 CASE WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN draftAt ELSE updatedAt END DESC
+        ORDER BY CASE WHEN pinnedAt > 0 THEN 1 ELSE 0 END DESC,
+                 CASE WHEN pinnedAt = 0 AND draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN 1 ELSE 0 END DESC,
+                 CASE
+                     WHEN pinnedAt > 0 THEN updatedAt
+                     WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN draftAt
+                     ELSE updatedAt
+                 END DESC
         """,
     )
     fun paging(): PagingSource<Int, ConversationEntity>
@@ -36,8 +41,13 @@ interface ConversationDao {
            OR address LIKE '%' || :query || '%' ESCAPE '\'
            OR snippet LIKE '%' || :query || '%' ESCAPE '\'
            OR draftBody LIKE '%' || :query || '%' ESCAPE '\'
-        ORDER BY CASE WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN 1 ELSE 0 END DESC,
-                 CASE WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN draftAt ELSE updatedAt END DESC
+        ORDER BY CASE WHEN pinnedAt > 0 THEN 1 ELSE 0 END DESC,
+                 CASE WHEN pinnedAt = 0 AND draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN 1 ELSE 0 END DESC,
+                 CASE
+                     WHEN pinnedAt > 0 THEN updatedAt
+                     WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN draftAt
+                     ELSE updatedAt
+                 END DESC
         """,
     )
     fun search(query: String): PagingSource<Int, ConversationEntity>
@@ -77,6 +87,9 @@ interface ConversationDao {
         """,
     )
     suspend fun clearDraft(id: Long)
+
+    @Query("UPDATE conversations SET pinnedAt = :pinnedAt WHERE id = :id")
+    suspend fun setPinned(id: Long, pinnedAt: Long)
 
     @Query(
         """

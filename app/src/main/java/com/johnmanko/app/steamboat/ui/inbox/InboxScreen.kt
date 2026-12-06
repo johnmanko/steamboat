@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -221,6 +222,12 @@ fun InboxRoute(
     val selecting = selectedIds.isNotEmpty()
     val selectedId = selectedIds.singleOrNull()
     var selectedFullyBlocked by remember(selectedId) { mutableStateOf(false) }
+    var selectedAllPinned by remember(selectedIds) { mutableStateOf(false) }
+    LaunchedEffect(selectedIds) {
+        selectedAllPinned = selectedIds.isNotEmpty() && selectedIds.all { id ->
+            viewModel.conversation(id)?.isPinned() == true
+        }
+    }
     LaunchedEffect(selectedId, viewModel.blockedKeys) {
         val id = selectedId
         if (id == null) {
@@ -246,7 +253,14 @@ fun InboxRoute(
                 SelectionBar(
                     count = selectedIds.size,
                     unblock = selectedFullyBlocked,
+                    unpin = selectedAllPinned,
                     onExit = { selectedIds = emptySet() },
+                    onPin = {
+                        val ids = selectedIds
+                        val unpin = selectedAllPinned
+                        selectedIds = emptySet()
+                        viewModel.setPinned(ids, pinned = !unpin)
+                    },
                     onDelete = { confirmDelete = true },
                     onBlock = {
                         val id = selectedIds.singleOrNull() ?: return@SelectionBar
@@ -538,7 +552,9 @@ private fun SetupBanner(
 private fun SelectionBar(
     count: Int,
     unblock: Boolean,
+    unpin: Boolean,
     onExit: () -> Unit,
+    onPin: () -> Unit,
     onDelete: () -> Unit,
     onBlock: () -> Unit,
 ) {
@@ -553,6 +569,12 @@ private fun SelectionBar(
             }
         },
         actions = {
+            IconButton(onClick = onPin) {
+                Icon(
+                    Icons.Filled.PushPin,
+                    contentDescription = stringResource(if (unpin) R.string.unpin else R.string.pin),
+                )
+            }
             IconButton(onClick = onBlock, enabled = count == 1) {
                 Icon(
                     if (unblock) Icons.Filled.LockOpen else Icons.Filled.Block,
@@ -828,6 +850,16 @@ private fun ConversationRow(
         }
         Column(horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (conversation.isPinned()) {
+                    Icon(
+                        imageVector = Icons.Filled.PushPin,
+                        contentDescription = stringResource(R.string.pinned),
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (alert != null) {
                     Icon(
                         imageVector = alertIcon(alert),
