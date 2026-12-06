@@ -84,6 +84,9 @@
     <string name="delete_conversation_body">Messages for this number will be removed from Steamboat and from this phone.</string>
     <string name="delete_conversations_title">Delete these conversations?</string>
     <string name="delete_conversations_body">Messages for the selected conversations will be removed from Steamboat and from this phone.</string>
+    <string name="favorite">Favorite</string>
+    <string name="unfavorite">Unfavorite</string>
+    <string name="favorites">Favorites</string>
     <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
     <string name="pinned">Pinned</string>

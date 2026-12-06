@@ -41,12 +41,14 @@ import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -262,7 +264,7 @@ fun InboxRoute(
                 SelectionBar(
                     count = selectedIds.size,
                     unblock = selectedFullyBlocked,
-                    unpin = selectedAllPinned,
+                    unfavorite = selectedAllPinned,
                     onExit = { selectedIds = emptySet() },
                     onPin = {
                         val ids = selectedIds
@@ -622,7 +624,7 @@ private fun SetupBanner(
 private fun SelectionBar(
     count: Int,
     unblock: Boolean,
-    unpin: Boolean,
+    unfavorite: Boolean,
     onExit: () -> Unit,
     onPin: () -> Unit,
     onDelete: () -> Unit,
@@ -641,8 +643,8 @@ private fun SelectionBar(
         actions = {
             IconButton(onClick = onPin) {
                 Icon(
-                    Icons.Filled.PushPin,
-                    contentDescription = stringResource(if (unpin) R.string.unpin else R.string.pin),
+                    Icons.Filled.Star,
+                    contentDescription = stringResource(if (unfavorite) R.string.unfavorite else R.string.favorite),
                 )
             }
             IconButton(onClick = onBlock, enabled = count == 1) {
@@ -716,6 +718,17 @@ private fun ConversationList(
                 ) { index ->
                     val conversation = conversations[index] ?: return@items
                     val picked = conversation.id in selectedIds
+                    val previousPinned = if (index == 0) null else conversations.peek(index - 1)?.isPinned()
+                    val nextPinned = if (index + 1 >= conversations.itemCount) {
+                        null
+                    } else {
+                        conversations.peek(index + 1)?.isPinned()
+                    }
+                    val atEnd = index == conversations.itemCount - 1 &&
+                        conversations.loadState.append.endOfPaginationReached
+                    if (showFavoritesHeader(index, conversation.isPinned(), previousPinned)) {
+                        FavoritesHeader()
+                    }
                     ConversationRow(
                         conversation,
                         alert = alerts[conversation.id],
@@ -726,6 +739,9 @@ private fun ConversationList(
                         },
                         onLongClick = { onStartSelection(conversation.id) },
                     )
+                    if (showFavoritesDivider(conversation.isPinned(), nextPinned, atEnd)) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    }
                 }
             }
         }
@@ -849,6 +865,27 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
 }
 
 @Composable
+private fun FavoritesHeader() {
+    Row(
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Star,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = stringResource(R.string.favorites),
+            modifier = Modifier.padding(start = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
 private fun ConversationRow(
     conversation: ConversationEntity,
     alert: AlertPolicy?,
@@ -938,8 +975,8 @@ private fun ConversationRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (conversation.isPinned()) {
                     Icon(
-                        imageVector = Icons.Filled.PushPin,
-                        contentDescription = stringResource(R.string.pinned),
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = stringResource(R.string.favorite),
                         modifier = Modifier
                             .padding(end = 4.dp)
                             .size(16.dp),
