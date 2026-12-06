@@ -3,7 +3,6 @@ package com.johnmanko.app.steamboat.ui.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
@@ -41,15 +39,13 @@ private val IncomingShape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
 @Composable
 fun MessageBubble(
     message: MessageEntity,
-    onRetry: (Long) -> Unit,
-    onLongPress: () -> Unit,
+    onActions: () -> Unit,
     senderName: String? = null,
     highlighted: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val pastel = LocalPastel.current
     val yesterday = stringResource(R.string.yesterday)
-    val failed = message.status == MessageStatus.FAILED
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start,
@@ -70,17 +66,9 @@ fun MessageBubble(
             Column(
                 modifier = Modifier
                     .widthIn(max = 280.dp)
-                    .then(
-                        if (failed) {
-                            Modifier.combinedClickable(
-                                onClick = { onRetry(message.id) },
-                                onLongClick = onLongPress,
-                            )
-                        } else {
-                            Modifier.pointerInput(onLongPress) {
-                                detectTapGestures(onLongPress = { onLongPress() })
-                            }
-                        },
+                    .combinedClickable(
+                        onClick = onActions,
+                        onLongClick = onActions,
                     )
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -96,13 +84,13 @@ fun MessageBubble(
                 val media = message.mediaParts()
                 val images = media.filter { !it.isVideo }
                 media.filter { it.isVideo }.forEach { part ->
-                    MessageMedia(path = part.path, mime = part.mime, onLongClick = onLongPress)
+                    MessageMedia(path = part.path, mime = part.mime, onLongClick = onActions)
                 }
                 if (images.size >= 2) {
-                    ImageCollage(images, onLongClick = onLongPress)
+                    ImageCollage(images, onLongClick = onActions)
                 } else {
                     images.forEach { part ->
-                        MessageMedia(path = part.path, mime = part.mime, onLongClick = onLongPress)
+                        MessageMedia(path = part.path, mime = part.mime, onLongClick = onActions)
                     }
                 }
                 if (message.body.isNotBlank()) {
@@ -161,9 +149,9 @@ private fun statusLine(message: MessageEntity, yesterday: String): String {
         !message.outgoing && message.status == MessageStatus.SENDING ->
             stringResource(R.string.downloading)
         message.outgoing && message.status == MessageStatus.FAILED ->
-            stringResource(R.string.tap_retry)
+            stringResource(R.string.not_sent)
         !message.outgoing && message.status == MessageStatus.FAILED ->
-            stringResource(R.string.tap_try_again)
+            stringResource(R.string.mms_download_failed)
         else -> time
     }
 }

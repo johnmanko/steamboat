@@ -121,6 +121,17 @@ class ThreadViewModel(
         }
     }
 
+    /** A pasted message keeps every image, including a set that is already over the send limit. */
+    fun attachPasted(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val staged = uris.mapNotNull { uri ->
+                runCatching { repository.stageAttachment(uri) }.getOrNull()
+            }
+            if (staged.isNotEmpty()) attachments = attachments + staged
+        }
+    }
+
     fun removeAttachment(path: String) {
         val current = attachments.find { it.path == path } ?: return
         attachments = attachments.filterNot { it.path == path }

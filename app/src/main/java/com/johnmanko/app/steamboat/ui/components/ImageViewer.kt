@@ -1,9 +1,13 @@
 package com.johnmanko.app.steamboat.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -52,6 +56,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.media.PhoneGallery
 import com.johnmanko.app.steamboat.domain.PendingAttachment
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,6 +81,8 @@ private fun ImageViewer(image: PendingAttachment, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val saved = stringResource(R.string.images_saved)
     val failed = stringResource(R.string.images_not_saved)
+    val copied = stringResource(R.string.copied)
+    val copyFailed = stringResource(R.string.copy_message_failed)
     var bitmap by remember(image.path) { mutableStateOf<Bitmap?>(null) }
     val zoom = remember(image.path) { ZoomState() }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -105,6 +112,14 @@ private fun ImageViewer(image: PendingAttachment, onDismiss: () -> Unit) {
                 )
             }
             Box(Modifier.weight(1f))
+            TextButton(
+                onClick = {
+                    val ok = copyPreview(context, image)
+                    Toast.makeText(context, if (ok) copied else copyFailed, Toast.LENGTH_SHORT).show()
+                },
+            ) {
+                Text(stringResource(R.string.copy), color = Color.White)
+            }
             TextButton(
                 onClick = {
                     scope.launch {
@@ -233,6 +248,17 @@ private fun clampOffset(offset: Offset, fitted: Size, scale: Float): Offset {
     val maxX = fitted.width * (scale - 1f) / 2f
     val maxY = fitted.height * (scale - 1f) / 2f
     return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
+}
+
+private fun copyPreview(context: Context, image: PendingAttachment): Boolean {
+    val file = File(image.path)
+    if (!file.isFile) return false
+    val uri = runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    }.getOrNull() ?: return false
+    val clip = ClipData.newUri(context.contentResolver, "image", uri)
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    return true
 }
 
 private fun decodeForZoom(path: String): Bitmap? {

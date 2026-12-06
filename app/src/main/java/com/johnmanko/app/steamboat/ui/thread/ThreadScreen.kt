@@ -1,16 +1,25 @@
 package com.johnmanko.app.steamboat.ui.thread
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +77,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +92,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -103,7 +112,7 @@ import com.johnmanko.app.steamboat.notify.NotificationCenter
 import com.johnmanko.app.steamboat.ui.notify.alertClueLabel
 import com.johnmanko.app.steamboat.ui.notify.alertIcon
 import com.johnmanko.app.steamboat.ui.settings.ThreadNotificationDialog
-import com.johnmanko.app.steamboat.domain.insertAtSelection
+import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.mapLink
 import com.johnmanko.app.steamboat.location.currentCoordinates
 import com.johnmanko.app.steamboat.notify.ActiveConversation
@@ -119,6 +128,7 @@ import com.johnmanko.app.steamboat.ui.block.BlockRequest
 import com.johnmanko.app.steamboat.ui.block.blockTargets
 import com.johnmanko.app.steamboat.ui.components.PastelAvatar
 import com.johnmanko.app.steamboat.ui.format.formatPhone
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -381,8 +391,7 @@ fun ThreadRoute(
                             val message = messages[index] ?: return@items
                             MessageBubble(
                                 message = message,
-                                onRetry = viewModel::retry,
-                                onLongPress = { forwardMessage = message },
+                                onActions = { forwardMessage = message },
                                 senderName = senderName(message, members),
                                 highlighted = message.id == focusMessageId,
                                 modifier = Modifier.padding(top = 8.dp),
@@ -426,6 +435,7 @@ fun ThreadRoute(
                 },
                 onPickReply = viewModel::useReply,
                 onRemoveAttachment = viewModel::removeAttachment,
+                onPasteImages = viewModel::attachPasted,
                 onSend = viewModel::send,
                 sendingBlocked = viewModel.blockedAddresses.isNotEmpty(),
                 severalBlocked = viewModel.blockedAddresses.size > 1,
@@ -517,13 +527,41 @@ fun ThreadRoute(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
             ) {
-                TextButton(
-                    onClick = {
-                        forwardMessage = null
-                        onForward(pendingForward.body, pendingForward.mediaParts())
-                    },
-                    modifier = Modifier.padding(8.dp),
-                ) { Text(stringResource(R.string.forward)) }
+                Column(Modifier.padding(8.dp)) {
+                    if (pendingForward.status == MessageStatus.FAILED) {
+                        TextButton(
+                            onClick = {
+                                val id = pendingForward.id
+                                forwardMessage = null
+                                viewModel.retry(id)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.retry)) }
+                    }
+                    TextButton(
+                        onClick = {
+                            forwardMessage = null
+                            onForward(pendingForward.body, pendingForward.mediaParts())
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.forward)) }
+                    val images = pendingForward.mediaParts().filter { !it.isVideo }
+                    if (pendingForward.body.isNotBlank() || images.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                val body = pendingForward.body
+                                val copied = copyMessage(context, body, images)
+                                forwardMessage = null
+                                Toast.makeText(
+                                    context,
+                                    if (copied) R.string.copied else R.string.copy_message_failed,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.copy_message)) }
+                    }
+                }
             }
         }
     }
@@ -663,6 +701,7 @@ private fun PeopleDialog(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Composer(
     text: String,
@@ -672,6 +711,7 @@ private fun Composer(
     location: LocationSettings,
     onText: (String) -> Unit,
     onAttach: () -> Unit,
+    onPasteImages: (List<Uri>) -> Unit,
     onPickReply: (String) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSend: () -> Unit,
@@ -682,7 +722,7 @@ private fun Composer(
     onLinkContact: (() -> Unit)? = null,
 ) {
     var repliesOpen by remember { mutableStateOf(false) }
-    var field by remember { mutableStateOf(TextFieldValue(text)) }
+    val field = remember { TextFieldState(text) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(requestFocus) {
@@ -696,18 +736,34 @@ private fun Composer(
             withFrameNanos { }
         }
     }
-    if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect(onText)
+    }
+    LaunchedEffect(text) {
+        if (field.text.toString() != text) {
+            field.edit {
+                replace(0, length, text)
+                selection = TextRange(text.length)
+            }
+        }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     fun insert(snippet: String) {
-        val (next, cursor) = insertAtSelection(
-            field.text,
-            field.selection.min,
-            field.selection.max,
-            snippet,
-        )
-        field = TextFieldValue(next, TextRange(cursor))
-        onText(next)
+        field.edit {
+            replace(selection.min, selection.max, snippet)
+        }
+    }
+    fun pasteMessage() {
+        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return
+        val parts = (0 until clip.itemCount).map { clip.getItemAt(it) }
+        val message = parts.mapNotNull { item ->
+            item.text?.toString()?.takeIf { it.isNotEmpty() }
+        }.joinToString("\n")
+        val images = parts.mapNotNull { it.uri }
+        if (message.isEmpty() && images.isEmpty()) return
+        if (message.isNotEmpty()) insert(message)
+        if (images.isNotEmpty()) onPasteImages(images)
     }
     fun placeLocation() {
         scope.launch {
@@ -805,17 +861,17 @@ private fun Composer(
         }
         Row(verticalAlignment = Alignment.Bottom) {
             OutlinedTextField(
-                value = field,
-                onValueChange = { updated ->
-                    field = updated
-                    onText(updated.text)
-                },
+                state = field,
                 modifier = Modifier
                     .weight(1f)
-                    .focusRequester(focusRequester),
+                    .focusRequester(focusRequester)
+                    .contentReceiver {
+                        pasteMessage()
+                        null
+                    },
                 placeholder = { Text(stringResource(R.string.message_hint)) },
                 shape = RoundedCornerShape(24.dp),
-                maxLines = 5,
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
             )
             IconButton(
                 onClick = onSend,
@@ -849,6 +905,28 @@ private suspend fun LazyListState.revealLatest() {
         scroll { scrollBy(delta) }
         withFrameNanos { }
     }
+}
+
+private fun copyMessage(context: Context, body: String, images: List<PendingAttachment>): Boolean {
+    val text = body.takeIf { it.isNotBlank() }
+    val uris = images.mapNotNull { part ->
+        val file = File(part.path)
+        if (!file.isFile) return@mapNotNull null
+        runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        }.getOrNull()
+    }
+    if (text == null && uris.isEmpty()) return false
+    val types = buildList {
+        if (text != null) add(ClipDescription.MIMETYPE_TEXT_PLAIN)
+        if (uris.isNotEmpty()) add("image/*")
+    }.toTypedArray()
+    val first = if (text != null) ClipData.Item(text) else ClipData.Item(uris.first())
+    val clip = ClipData(ClipDescription("message", types), first)
+    val rest = if (text != null) uris else uris.drop(1)
+    rest.forEach { uri -> clip.addItem(ClipData.Item(uri)) }
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    return true
 }
 
 private fun canReadPhotos(context: Context): Boolean {
