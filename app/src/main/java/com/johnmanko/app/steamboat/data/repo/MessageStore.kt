@@ -84,6 +84,7 @@ class MessageStore(private val database: SteamboatDatabase) {
         database.withWriteTransaction {
             contacts.replaceAll(rows)
             conversations.linkMatchingContacts()
+            conversations.refreshContactPhotos()
         }
     }
 
@@ -92,11 +93,13 @@ class MessageStore(private val database: SteamboatDatabase) {
         database.withWriteTransaction {
             contacts.upsertAll(rows)
             conversations.linkMatchingContacts()
+            conversations.refreshContactPhotos()
         }
     }
 
     suspend fun relinkContacts() {
         conversations.linkMatchingContacts()
+        conversations.refreshContactPhotos()
     }
 
     suspend fun linkManually(conversationId: Long, lookupKey: String, title: String, photoUri: String?) {

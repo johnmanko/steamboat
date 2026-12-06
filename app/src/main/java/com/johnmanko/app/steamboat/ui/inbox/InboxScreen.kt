@@ -808,6 +808,7 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
         PastelAvatar(
             title = hit.title,
             key = hit.matchKey.ifBlank { hit.address },
+            photoUri = hit.photoUri,
         )
         Column(
             modifier = Modifier
@@ -884,6 +885,7 @@ private fun ConversationRow(
         PastelAvatar(
             title = conversation.title,
             key = conversation.matchKey.ifBlank { conversation.address },
+            photoUri = conversation.photoUri,
         )
         Column(
             modifier = Modifier

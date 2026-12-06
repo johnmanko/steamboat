@@ -43,7 +43,8 @@ interface MessageDao {
                conversations.matchKey AS matchKey,
                messages.mediaPath AS mediaPath,
                messages.mediaMime AS mediaMime,
-               messages.attachments AS attachments
+               messages.attachments AS attachments,
+               conversations.photoUri AS photoUri
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
         WHERE messages.body LIKE '%' || :query || '%' ESCAPE '\'
@@ -63,7 +64,8 @@ interface MessageDao {
                conversations.matchKey AS matchKey,
                messages.mediaPath AS mediaPath,
                messages.mediaMime AS mediaMime,
-               messages.attachments AS attachments
+               messages.attachments AS attachments,
+               conversations.photoUri AS photoUri
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
         WHERE (
