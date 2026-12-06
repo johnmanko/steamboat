@@ -269,6 +269,7 @@ fun ThreadRoute(
                                 key = conversation?.matchKey ?: address,
                                 size = 36.dp,
                                 photoUri = conversation?.photoUri,
+                                phone = conversation?.address.orEmpty(),
                             )
                         }
                         Column(Modifier.padding(start = 10.dp)) {
