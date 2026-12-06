@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -154,6 +155,7 @@ fun ThreadRoute(
     val alerts by notificationSettings.overrides.collectAsStateWithLifecycle(emptyMap())
     val threadAlert = alerts[conversationId]
     val messages = viewModel.messages.collectAsLazyPagingItems()
+    val pinnedMessages by viewModel.pinnedMessages.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var listHeight by remember { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -200,6 +202,13 @@ fun ThreadRoute(
         listState.revealLatest()
     }
     var placedFocus by remember(focusMessageId) { mutableStateOf(false) }
+    var jumpToId by remember { mutableStateOf(0L) }
+    var jumpToken by remember { mutableIntStateOf(0) }
+    var jumpPlaced by remember(jumpToken) { mutableStateOf(false) }
+    var pinShown by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pinnedMessages.size) {
+        if (pinShown >= pinnedMessages.size) pinShown = 0
+    }
     LaunchedEffect(focusMessageId, messages.itemCount, messages.loadState.append) {
         if (focusMessageId <= 0L || placedFocus) return@LaunchedEffect
         val count = messages.itemCount
@@ -209,6 +218,20 @@ fun ThreadRoute(
             index != null -> {
                 listState.animateScrollToItem(index)
                 placedFocus = true
+            }
+            count > 0 && append is LoadState.NotLoading && !append.endOfPaginationReached ->
+                listState.scrollToItem(count - 1)
+        }
+    }
+    LaunchedEffect(jumpToken, messages.itemCount, messages.loadState.append) {
+        if (jumpToken == 0 || jumpToId <= 0L || jumpPlaced) return@LaunchedEffect
+        val count = messages.itemCount
+        val index = (0 until count).firstOrNull { messages.peek(it)?.id == jumpToId }
+        val append = messages.loadState.append
+        when {
+            index != null -> {
+                listState.animateScrollToItem(index)
+                jumpPlaced = true
             }
             count > 0 && append is LoadState.NotLoading && !append.endOfPaginationReached ->
                 listState.scrollToItem(count - 1)
@@ -378,6 +401,19 @@ fun ThreadRoute(
                     WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom),
                 ),
         ) {
+            if (pinnedMessages.isNotEmpty()) {
+                val shown = pinShown.coerceIn(0, pinnedMessages.lastIndex)
+                PinnedMessageBar(
+                    message = pinnedMessages[shown],
+                    position = shown + 1,
+                    count = pinnedMessages.size,
+                    onClick = {
+                        jumpToId = pinnedMessages[shown].id
+                        jumpToken += 1
+                        if (pinnedMessages.size > 1) pinShown = (shown + 1) % pinnedMessages.size
+                    },
+                )
+            }
             when {
                 messages.loadState.refresh is LoadState.Loading && messages.itemCount == 0 -> {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -555,6 +591,15 @@ fun ThreadRoute(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.forward)) }
+                    TextButton(
+                        onClick = {
+                            val id = pendingForward.id
+                            val pinned = pendingForward.isPinned()
+                            forwardMessage = null
+                            viewModel.setMessagePinned(id, !pinned)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(if (pendingForward.isPinned()) R.string.unpin else R.string.pin)) }
                     val images = pendingForward.mediaParts().filter { !it.isVideo }
                     if (pendingForward.body.isNotBlank() || images.isNotEmpty()) {
                         TextButton(
@@ -655,6 +700,52 @@ fun ThreadRoute(
             },
             onRemove = viewModel::removePerson,
         )
+    }
+}
+
+@Composable
+private fun PinnedMessageBar(
+    message: MessageEntity,
+    position: Int,
+    count: Int,
+    onClick: () -> Unit,
+) {
+    val snippet = when {
+        message.body.isNotBlank() -> message.body
+        message.mediaParts().any { it.isVideo } -> stringResource(R.string.video)
+        message.mediaParts().isNotEmpty() || !message.mediaPath.isNullOrBlank() -> stringResource(R.string.photo)
+        else -> stringResource(R.string.pinned)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.PushPin,
+            contentDescription = stringResource(R.string.pinned),
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = snippet,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (count > 1) {
+            Text(
+                text = stringResource(R.string.pinned_position, position, count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

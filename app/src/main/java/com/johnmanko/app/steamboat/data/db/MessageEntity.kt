@@ -36,7 +36,10 @@ data class MessageEntity(
     val mediaMime: String? = null,
     val attachments: String? = null,
     val senderMatchKey: String? = null,
+    val pinnedAt: Long = 0,
 ) {
+    fun isPinned(): Boolean = pinnedAt > 0L
+
     fun mediaParts(): List<PendingAttachment> {
         val stored = MessageAttachments.decode(attachments)
         if (stored.isNotEmpty()) return stored

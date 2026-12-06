@@ -34,6 +34,8 @@ class ThreadViewModel(
     val members = repository.observeMembers(conversationId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val messages = repository.messages(conversationId).cachedIn(viewModelScope)
+    val pinnedMessages = repository.observePinnedMessages(conversationId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     var composer by mutableStateOf("")
         private set
     var attachments by mutableStateOf<List<PendingAttachment>>(emptyList())
@@ -237,6 +239,10 @@ class ThreadViewModel(
 
     fun retry(messageId: Long) {
         viewModelScope.launch { repository.retry(messageId) }
+    }
+
+    fun setMessagePinned(messageId: Long, pinned: Boolean) {
+        viewModelScope.launch { repository.setMessagePinned(messageId, pinned) }
     }
 
     fun unlink() {

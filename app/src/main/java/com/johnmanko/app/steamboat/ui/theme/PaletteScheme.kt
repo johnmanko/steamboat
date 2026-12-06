@@ -215,7 +215,7 @@ private fun Color.mix(other: Color, fraction: Float): Color {
 
 private fun Color.chroma(): Float = max(red, max(green, blue)) - min(red, min(green, blue))
 
-private fun contrastRatio(a: Color, b: Color): Float {
+internal fun contrastRatio(a: Color, b: Color): Float {
     val l1 = a.luminance() + 0.05f
     val l2 = b.luminance() + 0.05f
     return if (l1 > l2) l1 / l2 else l2 / l1

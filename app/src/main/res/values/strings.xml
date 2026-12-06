@@ -4,6 +4,9 @@
     <string name="inbox_title">Messages</string>
     <string name="search">Search</string>
     <string name="search_messages">Search messages</string>
+    <string name="show_pinned_messages">Show pinned messages</string>
+    <string name="showing_pinned_messages">Showing pinned messages</string>
+    <string name="no_pinned_messages">No pinned messages</string>
     <string name="close_search">Close search</string>
     <string name="clear_search">Clear search</string>
     <string name="new_message">New message</string>
@@ -80,6 +83,7 @@
     <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
     <string name="pinned">Pinned</string>
+    <string name="pinned_position">%1$d/%2$d</string>
     <string name="exit_selection">Leave selection</string>
     <string name="selected_mark">Selected</string>
     <plurals name="selected_count">

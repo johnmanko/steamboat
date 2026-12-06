@@ -68,6 +68,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -136,6 +140,7 @@ fun InboxRoute(
     val hits = viewModel.hits.collectAsLazyPagingItems()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val searchOpen by viewModel.searchOpen.collectAsStateWithLifecycle()
+    val pinsOnly by viewModel.pinsOnly.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val alerts by notificationSettings.overrides.collectAsStateWithLifecycle(emptyMap())
     val globalAlert by notificationSettings.global.collectAsStateWithLifecycle(AlertPolicy())
@@ -286,10 +291,11 @@ fun InboxRoute(
             } else if (searchOpen) {
                 SearchField(
                     query = query,
+                    pinsOnly = pinsOnly,
                     focusRequester = searchFocus,
                     onQuery = viewModel::onQuery,
                     onClose = viewModel::closeSearch,
-                    onOpenSettings = onOpenSettings,
+                    onTogglePins = viewModel::togglePinsOnly,
                 )
             } else {
                 TopAppBar(
@@ -363,7 +369,7 @@ fun InboxRoute(
                         },
                     )
                 }
-                if (query.isBlank()) {
+                if (query.isBlank() && !pinsOnly) {
                     ConversationList(
                         conversations = conversations,
                         listState = listState,
@@ -465,10 +471,11 @@ fun InboxRoute(
 @Composable
 private fun SearchField(
     query: String,
+    pinsOnly: Boolean,
     focusRequester: FocusRequester,
     onQuery: (String) -> Unit,
     onClose: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onTogglePins: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -507,11 +514,36 @@ private fun SearchField(
                 }
             },
         )
-        IconButton(onClick = onOpenSettings) {
-            Icon(
-                Icons.Filled.Settings,
-                contentDescription = stringResource(R.string.settings),
+        val content = MaterialTheme.colorScheme.onBackground
+        IconButton(onClick = onTogglePins) {
+            val description = stringResource(
+                if (pinsOnly) R.string.showing_pinned_messages else R.string.show_pinned_messages,
             )
+            if (pinsOnly) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawCircle(content)
+                            drawContent()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PushPin,
+                        contentDescription = description,
+                        tint = Color.Black,
+                        modifier = Modifier.graphicsLayer(blendMode = BlendMode.DstOut),
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.PushPin,
+                    contentDescription = description,
+                    tint = content,
+                )
+            }
         }
     }
 }
@@ -684,7 +716,9 @@ private fun MessageHitList(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = stringResource(R.string.no_matches),
+                    text = stringResource(
+                        if (query.isBlank()) R.string.no_pinned_messages else R.string.no_matches,
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -714,7 +748,10 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
     val field = LocalThemeWash.current.middle
     val nameColor = ink.strongerOn(field)
     val quiet = ink.quieterOn(field)
-    val excerpt = remember(hit.body, query) { textExcerpt(hit.body, query) }
+    val photo = stringResource(R.string.photo)
+    val excerpt = remember(hit.body, query, photo) {
+        if (hit.body.isBlank()) textExcerpt(photo, query) else textExcerpt(hit.body, query)
+    }
     val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     Row(
         modifier = Modifier

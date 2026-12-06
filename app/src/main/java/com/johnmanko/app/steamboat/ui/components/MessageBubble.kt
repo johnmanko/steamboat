@@ -1,6 +1,7 @@
 package com.johnmanko.app.steamboat.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,8 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,6 +36,8 @@ import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.ui.format.formatMessageTime
 import com.johnmanko.app.steamboat.ui.format.textLinks
 import com.johnmanko.app.steamboat.ui.theme.LocalPastel
+import com.johnmanko.app.steamboat.ui.theme.LocalThemeWash
+import com.johnmanko.app.steamboat.ui.theme.reversed
 
 private val OutgoingShape = RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)
 private val IncomingShape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
@@ -51,21 +58,35 @@ fun MessageBubble(
         horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start,
     ) {
         val shape = if (message.outgoing) OutgoingShape else IncomingShape
-        val ink = if (message.outgoing) pastel.onOutgoing else pastel.onIncoming
+        val base = if (message.outgoing) pastel.outgoing else pastel.incoming
+        val scheme = MaterialTheme.colorScheme
+        val pinned = message.isPinned()
+        val mark = if (pinned) scheme.primary else null
+        val ink = if (pinned) {
+            scheme.onBackground
+        } else if (message.outgoing) {
+            pastel.onOutgoing
+        } else {
+            pastel.onIncoming
+        }
+        val outline = when {
+            highlighted -> scheme.primary
+            mark != null -> mark
+            else -> null
+        }
         Surface(
-            modifier = if (highlighted) {
-                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-            } else {
-                Modifier
-            },
+            modifier = if (outline == null) Modifier else Modifier.border(2.dp, outline, shape),
             shape = shape,
-            color = if (message.outgoing) pastel.outgoing else pastel.incoming,
+            color = if (pinned) Color.Transparent else base,
             shadowElevation = 3.dp,
             tonalElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier
                     .widthIn(max = 280.dp)
+                    .then(
+                        if (pinned) Modifier.background(LocalThemeWash.current.reversed()) else Modifier,
+                    )
                     .combinedClickable(
                         onClick = onActions,
                         onLongClick = onActions,
@@ -96,14 +117,28 @@ fun MessageBubble(
                 if (message.body.isNotBlank()) {
                     MessageBody(message.body, ink)
                 }
-                Text(
-                    text = statusLine(message, yesterday),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ink.copy(alpha = 0.72f),
+                Row(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
                         .align(Alignment.End),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (mark != null) {
+                        Icon(
+                            imageVector = Icons.Filled.PushPin,
+                            contentDescription = stringResource(R.string.pinned),
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(14.dp),
+                            tint = mark,
+                        )
+                    }
+                    Text(
+                        text = statusLine(message, yesterday),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (pinned) ink else ink.copy(alpha = 0.72f),
+                    )
+                }
             }
         }
     }

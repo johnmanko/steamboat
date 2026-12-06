@@ -24,6 +24,9 @@ data class ThemeWash(
 
 fun ThemeWash.brush(): Brush = Brush.linearGradient(listOf(top, middle, bottom))
 
+/** Same page colors as [brush], running the other way. */
+fun ThemeWash.reversed(): Brush = Brush.linearGradient(listOf(bottom, middle, top))
+
 val SystemLightWash = ThemeWash(
     top = Color(0xFFE4EEF8),
     middle = Color(0xFFFBF7F8),
