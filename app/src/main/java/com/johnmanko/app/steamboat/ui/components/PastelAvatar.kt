@@ -34,6 +34,7 @@ fun PastelAvatar(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
     photoUri: String? = null,
+    phone: String = "",
 ) {
     val palette = LocalPastel.current.avatars
     val color = palette[(key.hashCode().toUInt() % palette.size.toUInt()).toInt()]
@@ -63,7 +64,7 @@ fun PastelAvatar(
             )
         } else {
             Text(
-                text = initials(title),
+                text = initials(title, phone),
                 style = MaterialTheme.typography.titleMedium,
                 color = color.onContent(),
             )

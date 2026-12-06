@@ -48,14 +48,27 @@ fun formatMessageTime(
     }
 }
 
-fun initials(title: String): String {
-    val trimmed = title.trim()
-    val digits = PhoneNumbers.digits(trimmed)
-    if (trimmed.none { it.isLetter() } && digits.length >= 2) return digits.takeLast(2)
-    val parts = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+fun initials(title: String, phone: String = ""): String {
+    val parts = alphanumericParts(title)
+    val titleIsPhone = title.none { it.isLetter() } && digitRun(title).length >= 2
+    if (!titleIsPhone && parts.isNotEmpty()) {
+        val letters = when (parts.size) {
+            1 -> parts[0].take(2)
+            else -> "${parts[0].first()}${parts[1].first()}"
+        }
+        return letters.uppercase(Locale.getDefault())
+    }
+    val digits = digitRun(phone).ifEmpty { digitRun(title) }
     return when {
-        parts.isEmpty() -> "?"
-        parts.size == 1 -> parts[0].take(2).uppercase(Locale.getDefault())
-        else -> "${parts[0].first()}${parts[1].first()}".uppercase(Locale.getDefault())
+        digits.length >= 2 -> digits.takeLast(2)
+        digits.length == 1 -> digits
+        else -> "?"
     }
 }
+
+private fun alphanumericParts(title: String): List<String> =
+    title.trim().split(Regex("\\s+")).map { word ->
+        word.filter { it.isLetterOrDigit() }
+    }.filter { it.isNotEmpty() }
+
+private fun digitRun(raw: String): String = raw.filter { it.isDigit() }

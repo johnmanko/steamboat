@@ -809,6 +809,7 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
             title = hit.title,
             key = hit.matchKey.ifBlank { hit.address },
             photoUri = hit.photoUri,
+            phone = hit.address,
         )
         Column(
             modifier = Modifier
@@ -886,6 +887,7 @@ private fun ConversationRow(
             title = conversation.title,
             key = conversation.matchKey.ifBlank { conversation.address },
             photoUri = conversation.photoUri,
+            phone = conversation.address,
         )
         Column(
             modifier = Modifier

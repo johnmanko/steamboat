@@ -339,6 +339,7 @@ private fun ContactRow(
         kind = kind,
         avatarKey = contact.matchKey,
         photoUri = contact.photoUri,
+        phone = contact.phoneNumber,
         selected = selected,
         blocked = blocked,
         onUnblock = onUnblock,
@@ -353,6 +354,7 @@ private fun SelectableRow(
     avatarKey: String,
     selected: Boolean,
     photoUri: String? = null,
+    phone: String = "",
     onClick: () -> Unit,
     kind: PhoneKind? = null,
     blocked: Boolean = false,
@@ -369,7 +371,7 @@ private fun SelectableRow(
             modifier = Modifier.weight(1f).alpha(if (blocked) 0.38f else 1f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PastelAvatar(title = title, key = avatarKey, size = 44.dp, photoUri = photoUri)
+            PastelAvatar(title = title, key = avatarKey, size = 44.dp, photoUri = photoUri, phone = phone)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(
                     text = title,
