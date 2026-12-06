@@ -21,6 +21,8 @@ data class ImportedSms(
     val outgoing: Boolean,
     val seen: Boolean,
     val status: String,
+    val mediaPath: String? = null,
+    val mediaMime: String? = null,
 )
 
 /**
@@ -269,6 +271,19 @@ class MessageStore(private val database: SteamboatDatabase) {
 
     suspend fun messageIdForProviderKey(providerKey: String): Long? = messages.findByProviderKey(providerKey)
 
+    /** Sample audio used to carry its credit in the bubble. The credit lives in the README. */
+    suspend fun blankBodies(providerKeys: List<String>) {
+        val keys = providerKeys.filter { it.isNotBlank() }
+        if (keys.isEmpty()) return
+        database.withWriteTransaction {
+            if (messages.blankBodies(keys) == 0) return@withWriteTransaction
+            val id = keys.firstNotNullOfOrNull { messages.findByProviderKey(it) } ?: return@withWriteTransaction
+            val message = messages.get(id) ?: return@withWriteTransaction
+            val latest = messages.latest(message.conversationId, limit = 1).firstOrNull() ?: return@withWriteTransaction
+            conversations.replaceSnippet(message.conversationId, latest.listSnippet(), latest.sentAt)
+        }
+    }
+
     /** Turns a failed download placeholder into the retrieved message. */
     suspend fun completeDownload(
         messageId: Long,
@@ -362,6 +377,8 @@ class MessageStore(private val database: SteamboatDatabase) {
                         status = row.status,
                         seen = row.seen,
                         providerKey = row.providerKey,
+                        mediaPath = row.mediaPath,
+                        mediaMime = row.mediaMime,
                     ),
                 )
                 conversations.updateSnippetIfNewer(conversation.id, row.body, row.sentAt)

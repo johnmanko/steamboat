@@ -19,7 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,8 +77,11 @@ fun MessageBubble(
             mark != null -> mark
             else -> null
         }
+        var audioWide by remember(message.id) { mutableStateOf(false) }
         Surface(
-            modifier = if (outline == null) Modifier else Modifier.border(2.dp, outline, shape),
+            modifier = Modifier
+                .then(if (audioWide) Modifier.fillMaxWidth() else Modifier)
+                .then(if (outline == null) Modifier else Modifier.border(2.dp, outline, shape)),
             shape = shape,
             color = if (pinned) Color.Transparent else base,
             shadowElevation = 3.dp,
@@ -83,7 +89,7 @@ fun MessageBubble(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 280.dp)
+                    .then(if (audioWide) Modifier.fillMaxWidth() else Modifier.widthIn(max = 280.dp))
                     .then(
                         if (pinned) Modifier.background(LocalThemeWash.current.reversed()) else Modifier,
                     )
@@ -103,9 +109,15 @@ fun MessageBubble(
                     )
                 }
                 val media = message.mediaParts()
-                val images = media.filter { !it.isVideo }
-                media.filter { it.isVideo }.forEach { part ->
-                    MessageMedia(path = part.path, mime = part.mime, onLongClick = onActions)
+                val images = media.filter { !it.isVideo && !it.isAudio }
+                media.filter { it.isAudio || it.isVideo }.forEach { part ->
+                    MessageMedia(
+                        path = part.path,
+                        mime = part.mime,
+                        tint = ink,
+                        onLongClick = onActions,
+                        onAudioExpanded = if (part.isAudio) { open -> audioWide = open } else null,
+                    )
                 }
                 if (images.size >= 2) {
                     ImageCollage(images, onLongClick = onActions)

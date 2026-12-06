@@ -358,7 +358,8 @@ internal object MmsPdu {
     private fun String.isMultipart(): Boolean =
         startsWith("application/vnd.wap.multipart") || this == "multipart/mixed" || this == "multipart/related"
 
-    private fun String.isMedia(): Boolean = startsWith("image/") || startsWith("video/")
+    private fun String.isMedia(): Boolean =
+        startsWith("image/") || startsWith("video/") || startsWith("audio/")
 
     private fun phone(raw: String): String? {
         val head = raw.substringBefore('/').trim()

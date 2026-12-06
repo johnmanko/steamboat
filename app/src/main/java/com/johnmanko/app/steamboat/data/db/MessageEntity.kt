@@ -50,6 +50,7 @@ data class MessageEntity(
     fun listSnippet(): String = when {
         body.isNotBlank() -> body
         mediaParts().any { it.isVideo } || mediaMime?.startsWith("video/") == true -> "Video"
+        mediaParts().any { it.isAudio } || mediaMime?.startsWith("audio/") == true -> "Audio"
         mediaParts().isNotEmpty() || !mediaPath.isNullOrBlank() -> "Photo"
         else -> ""
     }

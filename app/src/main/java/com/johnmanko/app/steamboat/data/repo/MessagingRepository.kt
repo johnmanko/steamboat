@@ -31,6 +31,7 @@ import com.johnmanko.app.steamboat.data.sms.SmsImporter
 import com.johnmanko.app.steamboat.data.sms.SmsSender
 import com.johnmanko.app.steamboat.domain.GroupPerson
 import com.johnmanko.app.steamboat.domain.MessageAttachments
+import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.PendingAttachment
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
@@ -309,6 +310,18 @@ class MessagingRepository(
     suspend fun stageAttachment(uri: Uri): PendingAttachment = withContext(Dispatchers.IO) {
         attachments.stage(uri)
     }
+
+    suspend fun addFiles(existing: List<PendingAttachment>, uris: List<Uri>): FileBatch =
+        withContext(Dispatchers.IO) {
+            var rejected = 0
+            val accepted = uris.filter { uri ->
+                val allowed = MmsMedia.accepts(context.contentResolver.getType(uri))
+                if (!allowed) rejected += 1
+                allowed
+            }
+            val batch = addAttachments(existing, accepted)
+            FileBatch(batch.attachments, batch.skipped, rejected)
+        }
 
     suspend fun addAttachments(existing: List<PendingAttachment>, uris: List<Uri>): AttachmentBatch =
         withContext(Dispatchers.IO) {
@@ -673,6 +686,12 @@ class MessagingRepository(
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     data class AttachmentBatch(val attachments: List<PendingAttachment>, val skipped: Int)
+
+    data class FileBatch(
+        val attachments: List<PendingAttachment>,
+        val skipped: Int,
+        val rejected: Int,
+    )
 
     private companion object {
         const val TAG = "Steamboat"

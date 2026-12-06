@@ -1,6 +1,8 @@
 package com.johnmanko.app.steamboat.data.sms
 
+import com.johnmanko.app.steamboat.data.sample.SampleAudio
 import java.io.ByteArrayOutputStream
+import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -135,6 +137,22 @@ class MmsPduTest {
     }
 
     @Test
+    fun dalekVoiceRoundTripsThroughSendAndReceive() {
+        val audio = sampleAudio()
+        val pdu = MmsPdu.sendRequest(
+            addresses = listOf("5550101001"),
+            text = "",
+            media = listOf(MmsPart(SampleAudio.MIME, audio)),
+        )
+        assertTrue(pdu.toString(Charsets.ISO_8859_1).contains("audio/ogg"))
+        pdu[1] = 0x84.toByte()
+        val message = MmsPdu.parseRetrieved(pdu)
+        assertEquals("", message?.text)
+        assertEquals("audio/ogg", message?.mediaMime)
+        assertArrayEquals(audio, message?.media)
+    }
+
+    @Test
     fun partsWrittenByTheSenderCanBeReadBack() {
         val picture = byteArrayOf(1, 2, 3, 4)
         val pdu = MmsPdu.sendRequest(listOf("5550101001"), "Hi", picture, "image/jpeg")
@@ -143,6 +161,18 @@ class MmsPduTest {
         assertEquals("Hi", message?.text)
         assertArrayEquals(picture, message?.media)
         assertEquals("image/jpeg", message?.mediaMime)
+    }
+
+    private fun sampleAudio(): ByteArray = sampleFile("Dalek_Voice.ogg").readBytes().also {
+        assertTrue(it.size > 1000)
+    }
+
+    private fun sampleFile(name: String): File {
+        val candidates = listOf(
+            File("src/debug/assets/sample/$name"),
+            File("app/src/debug/assets/sample/$name"),
+        )
+        return candidates.first { it.isFile }
     }
 
     private fun pdu(block: ByteArrayOutputStream.() -> Unit): ByteArray =
