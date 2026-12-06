@@ -293,6 +293,19 @@ class MessageStore(private val database: SteamboatDatabase) {
         }
     }
 
+    suspend fun saveDraft(conversationId: Long, body: String, attachments: String) {
+        conversations.saveDraft(
+            id = conversationId,
+            body = body,
+            attachments = attachments,
+            draftAt = System.currentTimeMillis(),
+        )
+    }
+
+    suspend fun clearDraft(conversationId: Long) {
+        conversations.clearDraft(conversationId)
+    }
+
     suspend fun addMessage(message: MessageEntity, countUnread: Boolean): Long = database.withWriteTransaction {
         val id = messages.insert(message)
         conversations.updateSnippetIfNewer(message.conversationId, message.listSnippet(), message.sentAt)

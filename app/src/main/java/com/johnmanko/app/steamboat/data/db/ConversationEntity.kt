@@ -22,4 +22,10 @@ data class ConversationEntity(
     val snippet: String,
     val updatedAt: Long,
     val unreadCount: Int,
-)
+    val draftBody: String = "",
+    val draftAttachments: String = "",
+    val draftAt: Long = 0,
+) {
+    fun hasDraft(): Boolean =
+        draftAt > 0L && (draftBody.isNotBlank() || draftAttachments.isNotBlank())
+}

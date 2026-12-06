@@ -95,6 +95,7 @@
     <string name="no_photos">No photos</string>
     <string name="photo_access_needed">Allow photo access so only images that fit can be selected.</string>
     <string name="photo">Photo</string>
+    <string name="draft_snippet">Draft: %1$s</string>
     <string name="collage_more">3+</string>
     <string name="save_all">Save all</string>
     <string name="save_image">Save</string>

@@ -20,7 +20,13 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE matchKey = :matchKey LIMIT 1")
     suspend fun findByMatchKey(matchKey: String): ConversationEntity?
 
-    @Query("SELECT * FROM conversations ORDER BY updatedAt DESC")
+    @Query(
+        """
+        SELECT * FROM conversations
+        ORDER BY CASE WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN 1 ELSE 0 END DESC,
+                 CASE WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN draftAt ELSE updatedAt END DESC
+        """,
+    )
     fun paging(): PagingSource<Int, ConversationEntity>
 
     @Query(
@@ -29,7 +35,9 @@ interface ConversationDao {
         WHERE title LIKE '%' || :query || '%' ESCAPE '\'
            OR address LIKE '%' || :query || '%' ESCAPE '\'
            OR snippet LIKE '%' || :query || '%' ESCAPE '\'
-        ORDER BY updatedAt DESC
+           OR draftBody LIKE '%' || :query || '%' ESCAPE '\'
+        ORDER BY CASE WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN 1 ELSE 0 END DESC,
+                 CASE WHEN draftAt > 0 AND (draftBody != '' OR draftAttachments != '') THEN draftAt ELSE updatedAt END DESC
         """,
     )
     fun search(query: String): PagingSource<Int, ConversationEntity>
@@ -51,6 +59,24 @@ interface ConversationDao {
 
     @Query("UPDATE conversations SET snippet = :snippet, updatedAt = :updatedAt WHERE id = :id")
     suspend fun replaceSnippet(id: Long, snippet: String, updatedAt: Long)
+
+    @Query(
+        """
+        UPDATE conversations
+        SET draftBody = :body, draftAttachments = :attachments, draftAt = :draftAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun saveDraft(id: Long, body: String, attachments: String, draftAt: Long)
+
+    @Query(
+        """
+        UPDATE conversations
+        SET draftBody = '', draftAttachments = '', draftAt = 0
+        WHERE id = :id
+        """,
+    )
+    suspend fun clearDraft(id: Long)
 
     @Query(
         """

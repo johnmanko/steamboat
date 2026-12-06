@@ -13,8 +13,12 @@ import androidx.paging.cachedIn
 import com.johnmanko.app.steamboat.data.repo.MessagingRepository
 import com.johnmanko.app.steamboat.di.ComposerDraft
 import com.johnmanko.app.steamboat.di.OpenRequestBus
+import com.johnmanko.app.steamboat.domain.MessageAttachments
 import com.johnmanko.app.steamboat.domain.PendingAttachment
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -42,9 +46,14 @@ class ThreadViewModel(
         private set
     var blockedAddresses by mutableStateOf<List<String>>(emptyList())
         private set
+    private var draftSave: Job? = null
+    private var draftRestored = false
 
     init {
-        navigator.takeDraft(conversationId)?.let(::prefill)
+        navigator.takeDraft(conversationId)?.let {
+            draftRestored = true
+            prefill(it)
+        }
         viewModelScope.launch {
             navigator.conversationId.collect { requested ->
                 if (requested == conversationId) {
@@ -69,6 +78,16 @@ class ThreadViewModel(
             }
         }
         viewModelScope.launch { repository.markRead(conversationId) }
+        viewModelScope.launch {
+            conversation.collect { current ->
+                if (draftRestored || current == null) return@collect
+                draftRestored = true
+                if (composer.isNotEmpty() || attachments.isNotEmpty()) return@collect
+                if (!current.hasDraft()) return@collect
+                composer = current.draftBody
+                attachments = MessageAttachments.decode(current.draftAttachments)
+            }
+        }
         viewModelScope.launch { repository.logStoredMessages(conversationId) }
         viewModelScope.launch {
             conversation.collect { current ->
@@ -90,10 +109,16 @@ class ThreadViewModel(
 
     fun onComposerChange(value: String) {
         composer = value
+        if (!draftRestored) {
+            if (value.isBlank() && attachments.isEmpty()) return
+            draftRestored = true
+        }
+        scheduleDraftSave()
     }
 
     fun useReply(phrase: String) {
         composer = phrase
+        scheduleDraftSave()
     }
 
     fun applyDraft(text: String) {
@@ -104,6 +129,7 @@ class ThreadViewModel(
         val previous = attachments
         composer = draft.text
         attachments = draft.media
+        scheduleDraftSave()
         if (previous.isEmpty()) return
         viewModelScope.launch { previous.forEach { repository.discardAttachment(it) } }
     }
@@ -118,6 +144,7 @@ class ThreadViewModel(
             val batch = repository.addAttachments(attachments, uris)
             attachments = batch.attachments
             if (batch.skipped > 0) imagesLeftOff += 1
+            scheduleDraftSave()
         }
     }
 
@@ -129,12 +156,14 @@ class ThreadViewModel(
                 runCatching { repository.stageAttachment(uri) }.getOrNull()
             }
             if (staged.isNotEmpty()) attachments = attachments + staged
+            scheduleDraftSave()
         }
     }
 
     fun removeAttachment(path: String) {
         val current = attachments.find { it.path == path } ?: return
         attachments = attachments.filterNot { it.path == path }
+        scheduleDraftSave()
         viewModelScope.launch { repository.discardAttachment(current) }
     }
 
@@ -171,9 +200,35 @@ class ThreadViewModel(
         val body = composer
         val pending = attachments
         if (body.isBlank() && pending.isEmpty()) return
+        draftSave?.cancel()
         composer = ""
         attachments = emptyList()
-        viewModelScope.launch { repository.send(conversationId, body, pending) }
+        viewModelScope.launch {
+            repository.clearDraft(conversationId)
+            repository.send(conversationId, body, pending)
+        }
+    }
+
+    override fun onCleared() {
+        draftSave?.cancel()
+        if (!draftRestored && composer.isBlank() && attachments.isEmpty()) return
+        val body = composer
+        val media = attachments.toList()
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            if (body.isBlank() && media.isEmpty()) repository.clearDraft(conversationId)
+            else repository.saveDraft(conversationId, body, media)
+        }
+    }
+
+    private fun scheduleDraftSave() {
+        draftSave?.cancel()
+        val body = composer
+        val media = attachments.toList()
+        draftSave = viewModelScope.launch {
+            delay(250)
+            if (body.isBlank() && media.isEmpty()) repository.clearDraft(conversationId)
+            else repository.saveDraft(conversationId, body, media)
+        }
     }
 
     fun retry(messageId: Long) {

@@ -810,10 +810,18 @@ private fun ConversationRow(
                     }
                 }
             }
+            val draft = conversation.hasDraft()
             Text(
-                text = conversation.snippet,
+                text = if (draft) {
+                    stringResource(
+                        R.string.draft_snippet,
+                        conversation.draftBody.ifBlank { stringResource(R.string.photo) },
+                    )
+                } else {
+                    conversation.snippet
+                },
                 style = MaterialTheme.typography.bodyMedium,
-                color = quiet,
+                color = if (draft) MaterialTheme.colorScheme.primary else quiet,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
