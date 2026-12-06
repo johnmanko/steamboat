@@ -42,6 +42,8 @@ class ThreadViewModel(
         private set
     var imagesLeftOff by mutableStateOf(0)
         private set
+    var filesRejected by mutableStateOf(0)
+        private set
     var knownContact by mutableStateOf(false)
         private set
     var contactSaved by mutableStateOf<Boolean?>(null)
@@ -142,6 +144,22 @@ class ThreadViewModel(
 
     fun clearImagesLeftOff() {
         imagesLeftOff = 0
+    }
+
+    fun clearFilesRejected() {
+        filesRejected = 0
+    }
+
+    fun attachFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val before = attachments.size
+            val batch = repository.addFiles(attachments, uris)
+            attachments = batch.attachments
+            if (batch.skipped > 0) imagesLeftOff += 1
+            if (batch.rejected > 0) filesRejected += batch.rejected
+            if (batch.attachments.size != before) scheduleDraftSave()
+        }
     }
 
     fun attach(uris: List<Uri>) {

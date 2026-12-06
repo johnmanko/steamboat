@@ -2,13 +2,14 @@ package com.johnmanko.app.steamboat.data.sms
 
 import android.content.Context
 import android.net.Uri
+import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.domain.PendingAttachment
 import java.io.File
 import java.util.UUID
 
 class AttachmentStore(private val context: Context) {
     fun stage(uri: Uri): PendingAttachment {
-        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+        val mime = MmsMedia.normalize(context.contentResolver.getType(uri)) ?: "image/jpeg"
         val dir = File(context.filesDir, "media").apply { mkdirs() }
         val file = File(dir, "${UUID.randomUUID()}.${extension(mime)}")
         context.contentResolver.openInputStream(uri).use { input ->
@@ -44,7 +45,15 @@ class AttachmentStore(private val context: Context) {
     }
 
     private fun extension(mime: String): String = when {
+        mime == "video/ogg" -> "ogv"
+        mime == "video/webm" -> "webm"
         mime.startsWith("video/") -> "mp4"
+        mime == "audio/mpeg" || mime == "audio/mp3" -> "mp3"
+        mime == "audio/mp4" || mime == "audio/m4a" -> "m4a"
+        mime == "audio/wav" || mime == "audio/x-wav" -> "wav"
+        mime == "audio/aac" -> "aac"
+        mime == "audio/3gpp" -> "3gp"
+        mime.startsWith("audio/") -> "ogg"
         mime == "image/png" -> "png"
         mime == "image/gif" -> "gif"
         mime == "image/webp" -> "webp"

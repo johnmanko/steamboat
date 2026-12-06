@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.ContextCompat
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
@@ -104,6 +106,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.johnmanko.app.steamboat.R
+import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
 import com.johnmanko.app.steamboat.data.db.MessageEntity
 import com.johnmanko.app.steamboat.data.prefs.LocationPreferences
@@ -460,7 +463,16 @@ fun ThreadRoute(
                     viewModel.clearImagesLeftOff()
                 }
             }
+            LaunchedEffect(viewModel.filesRejected) {
+                if (viewModel.filesRejected > 0) {
+                    Toast.makeText(context, R.string.file_not_supported, Toast.LENGTH_LONG).show()
+                    viewModel.clearFilesRejected()
+                }
+            }
             var chooserOpen by remember { mutableStateOf(false) }
+            val pickFiles = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
+                viewModel.attachFiles(uris)
+            }
             val photoAccess = rememberLauncherForActivityResult(RequestMultiplePermissions()) { grants ->
                 if (grants.values.any { it }) {
                     chooserOpen = true
@@ -479,6 +491,7 @@ fun ThreadRoute(
                     if (canReadPhotos(context)) chooserOpen = true
                     else photoAccess.launch(photoPermissions())
                 },
+                onAttachFile = { pickFiles.launch(MmsMedia.types) },
                 onPickReply = viewModel::useReply,
                 onRemoveAttachment = viewModel::removeAttachment,
                 onPasteImages = viewModel::attachPasted,
@@ -600,7 +613,7 @@ fun ThreadRoute(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(if (pendingForward.isPinned()) R.string.unpin else R.string.pin)) }
-                    val images = pendingForward.mediaParts().filter { !it.isVideo }
+                    val images = pendingForward.mediaParts().filter { !it.isVideo && !it.isAudio }
                     if (pendingForward.body.isNotBlank() || images.isNotEmpty()) {
                         TextButton(
                             onClick = {
@@ -713,6 +726,7 @@ private fun PinnedMessageBar(
     val snippet = when {
         message.body.isNotBlank() -> message.body
         message.mediaParts().any { it.isVideo } -> stringResource(R.string.video)
+        message.mediaParts().any { it.isAudio } -> stringResource(R.string.audio)
         message.mediaParts().isNotEmpty() || !message.mediaPath.isNullOrBlank() -> stringResource(R.string.photo)
         else -> stringResource(R.string.pinned)
     }
@@ -812,6 +826,7 @@ private fun Composer(
     location: LocationSettings,
     onText: (String) -> Unit,
     onAttach: () -> Unit,
+    onAttachFile: () -> Unit,
     onPasteImages: (List<Uri>) -> Unit,
     onPickReply: (String) -> Unit,
     onRemoveAttachment: (String) -> Unit,
@@ -905,6 +920,12 @@ private fun Composer(
                 Icon(
                     Icons.Filled.AddPhotoAlternate,
                     contentDescription = stringResource(R.string.attach_media),
+                )
+            }
+            IconButton(onClick = onAttachFile) {
+                Icon(
+                    Icons.Filled.AttachFile,
+                    contentDescription = stringResource(R.string.attach_file),
                 )
             }
             Box {
