@@ -274,6 +274,15 @@ class MessagingRepository(
         notifications.forgetThread(conversationId)
     }
 
+    suspend fun saveDraft(conversationId: Long, body: String, attachments: List<PendingAttachment>) =
+        withContext(Dispatchers.IO) {
+            store.saveDraft(conversationId, body, MessageAttachments.encode(attachments))
+        }
+
+    suspend fun clearDraft(conversationId: Long) = withContext(Dispatchers.IO) {
+        store.clearDraft(conversationId)
+    }
+
     suspend fun markRead(conversationId: Long) = withContext(Dispatchers.IO) {
         store.markRead(conversationId)
         notifications.cancel(conversationId)
