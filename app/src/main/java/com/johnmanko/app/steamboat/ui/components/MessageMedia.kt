@@ -7,9 +7,8 @@ import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,7 +45,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageMedia(
     path: String,
@@ -72,7 +71,12 @@ fun MessageMedia(
                 if (onLongClick == null) {
                     Modifier.clickable { open = true }
                 } else {
-                    Modifier.combinedClickable(onClick = { open = true }, onLongClick = onLongClick)
+                    Modifier.pointerInput(onLongClick) {
+                        detectTapGestures(
+                            onTap = { open = true },
+                            onLongPress = { onLongClick() },
+                        )
+                    }
                 },
             ),
         contentAlignment = Alignment.Center,

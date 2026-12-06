@@ -114,6 +114,11 @@
     <string name="back">Back</string>
     <string name="more">More</string>
     <string name="forward">Forward</string>
+    <string name="copy">Copy</string>
+    <string name="copy_message">Copy message</string>
+    <string name="copy_message_failed">Could not copy the message</string>
+    <string name="copied">Copied</string>
+    <string name="retry">Retry</string>
     <string name="permissions_title">Finish setting up texts</string>
     <string name="permissions_body">Steamboat needs messages, contacts, and notifications so threads stay linked to people and you can reply from the shade.</string>
     <string name="grant_permissions">Allow access</string>
