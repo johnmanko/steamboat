@@ -7,6 +7,10 @@
     <string name="show_pinned_messages">Show pinned messages</string>
     <string name="showing_pinned_messages">Showing pinned messages</string>
     <string name="no_pinned_messages">No pinned messages</string>
+    <string name="show_media">Show media</string>
+    <string name="showing_media">Showing media</string>
+    <string name="no_media">No media</string>
+    <string name="audio">Audio</string>
     <string name="close_search">Close search</string>
     <string name="clear_search">Clear search</string>
     <string name="new_message">New message</string>

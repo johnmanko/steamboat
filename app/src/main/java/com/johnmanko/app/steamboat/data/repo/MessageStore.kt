@@ -64,7 +64,11 @@ class MessageStore(private val database: SteamboatDatabase) {
 
     fun searchMessages(query: String) = messages.search(query)
 
-    fun searchPinnedMessages(query: String) = messages.searchPinned(query)
+    fun searchFiltered(query: String, pinnedOnly: Boolean, media: Boolean) = messages.searchFiltered(
+        query,
+        if (pinnedOnly) 1 else 0,
+        if (media) 1 else 0,
+    )
 
     suspend fun getConversation(id: Long) = conversations.get(id)
 

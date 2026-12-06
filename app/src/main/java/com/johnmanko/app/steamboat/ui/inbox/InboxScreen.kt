@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -73,6 +74,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -106,6 +108,7 @@ import com.johnmanko.app.steamboat.data.prefs.NotificationPreferences
 import com.johnmanko.app.steamboat.domain.AlertPolicy
 import com.johnmanko.app.steamboat.ui.notify.alertClueLabel
 import com.johnmanko.app.steamboat.ui.notify.alertIcon
+import com.johnmanko.app.steamboat.data.db.BlankMedia
 import com.johnmanko.app.steamboat.data.db.MessageSearchHit
 import com.johnmanko.app.steamboat.data.sms.isDefaultSmsApp
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
@@ -141,6 +144,7 @@ fun InboxRoute(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val searchOpen by viewModel.searchOpen.collectAsStateWithLifecycle()
     val pinsOnly by viewModel.pinsOnly.collectAsStateWithLifecycle()
+    val mediaOnly by viewModel.mediaOnly.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val alerts by notificationSettings.overrides.collectAsStateWithLifecycle(emptyMap())
     val globalAlert by notificationSettings.global.collectAsStateWithLifecycle(AlertPolicy())
@@ -292,10 +296,12 @@ fun InboxRoute(
                 SearchField(
                     query = query,
                     pinsOnly = pinsOnly,
+                    mediaOnly = mediaOnly,
                     focusRequester = searchFocus,
                     onQuery = viewModel::onQuery,
                     onClose = viewModel::closeSearch,
                     onTogglePins = viewModel::togglePinsOnly,
+                    onToggleMedia = viewModel::toggleMediaOnly,
                 )
             } else {
                 TopAppBar(
@@ -369,7 +375,7 @@ fun InboxRoute(
                         },
                     )
                 }
-                if (query.isBlank() && !pinsOnly) {
+                if (query.isBlank() && !pinsOnly && !mediaOnly) {
                     ConversationList(
                         conversations = conversations,
                         listState = listState,
@@ -387,6 +393,7 @@ fun InboxRoute(
                     MessageHitList(
                         hits = hits,
                         query = query,
+                        emptyMessage = emptySearchMessage(query, pinsOnly, mediaOnly),
                         onOpenMessage = onOpenMessage,
                         modifier = Modifier.weight(1f),
                     )
@@ -468,14 +475,23 @@ fun InboxRoute(
     )
 }
 
+private fun emptySearchMessage(query: String, pinsOnly: Boolean, mediaOnly: Boolean): Int = when {
+    query.isNotBlank() -> R.string.no_matches
+    pinsOnly && !mediaOnly -> R.string.no_pinned_messages
+    mediaOnly && !pinsOnly -> R.string.no_media
+    else -> R.string.no_matches
+}
+
 @Composable
 private fun SearchField(
     query: String,
     pinsOnly: Boolean,
+    mediaOnly: Boolean,
     focusRequester: FocusRequester,
     onQuery: (String) -> Unit,
     onClose: () -> Unit,
     onTogglePins: () -> Unit,
+    onToggleMedia: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -514,36 +530,58 @@ private fun SearchField(
                 }
             },
         )
-        val content = MaterialTheme.colorScheme.onBackground
-        IconButton(onClick = onTogglePins) {
-            val description = stringResource(
-                if (pinsOnly) R.string.showing_pinned_messages else R.string.show_pinned_messages,
-            )
-            if (pinsOnly) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawCircle(content)
-                            drawContent()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PushPin,
-                        contentDescription = description,
-                        tint = Color.Black,
-                        modifier = Modifier.graphicsLayer(blendMode = BlendMode.DstOut),
-                    )
-                }
-            } else {
+        FilterToggle(
+            selected = pinsOnly,
+            icon = Icons.Filled.PushPin,
+            showLabel = R.string.show_pinned_messages,
+            showingLabel = R.string.showing_pinned_messages,
+            onClick = onTogglePins,
+        )
+        FilterToggle(
+            selected = mediaOnly,
+            icon = Icons.Filled.PermMedia,
+            showLabel = R.string.show_media,
+            showingLabel = R.string.showing_media,
+            onClick = onToggleMedia,
+        )
+    }
+}
+
+@Composable
+private fun FilterToggle(
+    selected: Boolean,
+    icon: ImageVector,
+    showLabel: Int,
+    showingLabel: Int,
+    onClick: () -> Unit,
+) {
+    val content = MaterialTheme.colorScheme.onBackground
+    val description = stringResource(if (selected) showingLabel else showLabel)
+    IconButton(onClick = onClick) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawCircle(content)
+                        drawContent()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
-                    imageVector = Icons.Filled.PushPin,
+                    imageVector = icon,
                     contentDescription = description,
-                    tint = content,
+                    tint = Color.Black,
+                    modifier = Modifier.graphicsLayer(blendMode = BlendMode.DstOut),
                 )
             }
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = description,
+                tint = content,
+            )
         }
     }
 }
@@ -698,6 +736,7 @@ private fun ConversationList(
 private fun MessageHitList(
     hits: LazyPagingItems<MessageSearchHit>,
     query: String,
+    emptyMessage: Int,
     onOpenMessage: (Long, Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -716,9 +755,7 @@ private fun MessageHitList(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = stringResource(
-                        if (query.isBlank()) R.string.no_pinned_messages else R.string.no_matches,
-                    ),
+                    text = stringResource(emptyMessage),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -749,8 +786,16 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
     val nameColor = ink.strongerOn(field)
     val quiet = ink.quieterOn(field)
     val photo = stringResource(R.string.photo)
-    val excerpt = remember(hit.body, query, photo) {
-        if (hit.body.isBlank()) textExcerpt(photo, query) else textExcerpt(hit.body, query)
+    val video = stringResource(R.string.video)
+    val audio = stringResource(R.string.audio)
+    val excerpt = remember(hit.body, hit.mediaPath, hit.mediaMime, hit.attachments, query, photo, video, audio) {
+        val label = when (hit.blankMedia()) {
+            BlankMedia.Photo -> photo
+            BlankMedia.Video -> video
+            BlankMedia.Audio -> audio
+            null -> hit.body
+        }
+        textExcerpt(label, query)
     }
     val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     Row(
