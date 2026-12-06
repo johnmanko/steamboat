@@ -306,6 +306,13 @@ class MessageStore(private val database: SteamboatDatabase) {
         conversations.clearDraft(conversationId)
     }
 
+    suspend fun setPinned(conversationId: Long, pinned: Boolean) {
+        conversations.setPinned(
+            id = conversationId,
+            pinnedAt = if (pinned) System.currentTimeMillis() else 0L,
+        )
+    }
+
     suspend fun addMessage(message: MessageEntity, countUnread: Boolean): Long = database.withWriteTransaction {
         val id = messages.insert(message)
         conversations.updateSnippetIfNewer(message.conversationId, message.listSnippet(), message.sentAt)

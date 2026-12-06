@@ -107,6 +107,10 @@ class ThreadViewModel(
         contactSaved = null
     }
 
+    fun setPinned(pinned: Boolean) {
+        viewModelScope.launch { repository.setPinned(conversationId, pinned) }
+    }
+
     fun onComposerChange(value: String) {
         composer = value
         if (!draftRestored) {

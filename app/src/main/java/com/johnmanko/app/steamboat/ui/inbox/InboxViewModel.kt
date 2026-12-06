@@ -93,6 +93,12 @@ class InboxViewModel(private val repository: MessagingRepository) : ViewModel() 
         }
     }
 
+    fun setPinned(ids: Collection<Long>, pinned: Boolean) {
+        viewModelScope.launch {
+            ids.forEach { repository.setPinned(it, pinned) }
+        }
+    }
+
     fun deleteConversations(ids: Collection<Long>) {
         viewModelScope.launch {
             ids.forEach { repository.deleteConversation(it) }

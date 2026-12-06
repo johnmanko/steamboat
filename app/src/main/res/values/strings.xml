@@ -77,6 +77,9 @@
     <string name="delete_conversation_body">Messages for this number will be removed from Steamboat and from this phone.</string>
     <string name="delete_conversations_title">Delete these conversations?</string>
     <string name="delete_conversations_body">Messages for the selected conversations will be removed from Steamboat and from this phone.</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="pinned">Pinned</string>
     <string name="exit_selection">Leave selection</string>
     <string name="selected_mark">Selected</string>
     <plurals name="selected_count">

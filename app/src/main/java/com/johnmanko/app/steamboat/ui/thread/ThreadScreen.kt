@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Quickreply
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -285,6 +286,15 @@ fun ThreadRoute(
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        val pinned = conversation?.isPinned() == true
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (pinned) R.string.unpin else R.string.pin)) },
+                            leadingIcon = { Icon(Icons.Filled.PushPin, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                viewModel.setPinned(!pinned)
+                            },
+                        )
                         val linked = conversation?.contactLookupKey != null
                         val canName = !group && conversation != null && !linked && !viewModel.knownContact
                         if (canName) {
