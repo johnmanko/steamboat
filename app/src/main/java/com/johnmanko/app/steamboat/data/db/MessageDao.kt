@@ -6,6 +6,7 @@ import androidx.room3.DaoReturnTypeConverters
 import androidx.room3.Insert
 import androidx.room3.Query
 import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
@@ -18,6 +19,18 @@ interface MessageDao {
         """,
     )
     fun paging(conversationId: Long): PagingSource<Int, MessageEntity>
+
+    @Query(
+        """
+        SELECT * FROM messages
+        WHERE conversationId = :conversationId AND pinnedAt > 0
+        ORDER BY pinnedAt DESC
+        """,
+    )
+    fun observePinned(conversationId: Long): Flow<List<MessageEntity>>
+
+    @Query("UPDATE messages SET pinnedAt = :pinnedAt WHERE id = :id")
+    suspend fun setPinned(id: Long, pinnedAt: Long)
 
     @Query(
         """
@@ -35,6 +48,27 @@ interface MessageDao {
         """,
     )
     fun search(query: String): PagingSource<Int, MessageSearchHit>
+
+    @Query(
+        """
+        SELECT messages.id AS id,
+               messages.conversationId AS conversationId,
+               messages.body AS body,
+               messages.sentAt AS sentAt,
+               conversations.title AS title,
+               conversations.address AS address,
+               conversations.matchKey AS matchKey
+        FROM messages
+        INNER JOIN conversations ON conversations.id = messages.conversationId
+        WHERE messages.pinnedAt > 0
+          AND (
+            :query = ''
+            OR messages.body LIKE '%' || :query || '%' ESCAPE '\'
+          )
+        ORDER BY messages.pinnedAt DESC, messages.sentAt DESC, messages.id DESC
+        """,
+    )
+    fun searchPinned(query: String): PagingSource<Int, MessageSearchHit>
 
     @Query(
         """

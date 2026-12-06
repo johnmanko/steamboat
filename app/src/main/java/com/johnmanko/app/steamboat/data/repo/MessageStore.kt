@@ -56,7 +56,15 @@ class MessageStore(private val database: SteamboatDatabase) {
 
     fun messagePaging(conversationId: Long) = messages.paging(conversationId)
 
+    fun observePinned(conversationId: Long) = messages.observePinned(conversationId)
+
+    suspend fun setMessagePinned(messageId: Long, pinned: Boolean) {
+        messages.setPinned(messageId, if (pinned) System.currentTimeMillis() else 0L)
+    }
+
     fun searchMessages(query: String) = messages.search(query)
+
+    fun searchPinnedMessages(query: String) = messages.searchPinned(query)
 
     suspend fun getConversation(id: Long) = conversations.get(id)
 

@@ -19,8 +19,10 @@ class InboxViewModel(private val repository: MessagingRepository) : ViewModel() 
     val query = MutableStateFlow("")
     private val _searchOpen = MutableStateFlow(false)
     val searchOpen = _searchOpen.asStateFlow()
+    private val _pinsOnly = MutableStateFlow(false)
+    val pinsOnly = _pinsOnly.asStateFlow()
     val conversations = repository.conversations(query).cachedIn(viewModelScope)
-    val hits = repository.messageHits(query).cachedIn(viewModelScope)
+    val hits = repository.messageHits(query, _pinsOnly).cachedIn(viewModelScope)
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()
     var blockedKeys by mutableStateOf(emptySet<String>())
@@ -41,6 +43,11 @@ class InboxViewModel(private val repository: MessagingRepository) : ViewModel() 
     fun closeSearch() {
         _searchOpen.value = false
         query.value = ""
+        _pinsOnly.value = false
+    }
+
+    fun togglePinsOnly() {
+        _pinsOnly.value = !_pinsOnly.value
     }
 
     fun refresh() {

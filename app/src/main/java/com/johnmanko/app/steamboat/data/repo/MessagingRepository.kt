@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.johnmanko.app.steamboat.data.db.MessageSearchHit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
@@ -92,14 +93,20 @@ class MessagingRepository(
     fun messages(conversationId: Long): Flow<PagingData<MessageEntity>> =
         Pager(PagingConfigs.messages) { store.messagePaging(conversationId) }.flow
 
+    fun observePinnedMessages(conversationId: Long) = store.observePinned(conversationId)
+
+    suspend fun setMessagePinned(messageId: Long, pinned: Boolean) = withContext(Dispatchers.IO) {
+        store.setMessagePinned(messageId, pinned)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun messageHits(query: Flow<String>): Flow<PagingData<MessageSearchHit>> =
-        query.flatMapLatest { raw ->
+    fun messageHits(query: Flow<String>, pinnedOnly: Flow<Boolean>): Flow<PagingData<MessageSearchHit>> =
+        combine(query, pinnedOnly) { raw, pinned -> raw to pinned }.flatMapLatest { (raw, pinned) ->
             val pattern = PhoneNumbers.likePattern(raw)
-            if (pattern.isEmpty()) {
-                flowOf(PagingData.empty())
-            } else {
-                Pager(PagingConfigs.lists) { store.searchMessages(pattern) }.flow
+            when {
+                pinned -> Pager(PagingConfigs.lists) { store.searchPinnedMessages(pattern) }.flow
+                pattern.isEmpty() -> flowOf(PagingData.empty())
+                else -> Pager(PagingConfigs.lists) { store.searchMessages(pattern) }.flow
             }
         }
 
