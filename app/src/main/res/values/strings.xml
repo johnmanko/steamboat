@@ -98,6 +98,8 @@
     <string name="cancel">Cancel</string>
     <string name="message_hint">Text message</string>
     <string name="attach_media">Add a photo or video</string>
+    <string name="attach_file">Add a file</string>
+    <string name="file_not_supported">A message can only carry photos, videos, and audio.</string>
     <string name="remove_attachment">Remove attachment</string>
     <string name="images_left_off">Some images were left off so the message stays within the size limit.</string>
     <string name="image_does_not_fit">That image does not fit in this message.</string>
@@ -112,9 +114,14 @@
     <string name="save_image">Save</string>
     <string name="images_saved">Saved to Photos</string>
     <string name="images_not_saved">Could not save the images</string>
+    <string name="video_saved">Saved to Gallery</string>
+    <string name="video_not_saved">Could not save the video</string>
     <string name="video">Video</string>
     <string name="close_media">Close</string>
     <string name="play_video">Play video</string>
+    <string name="play_audio">Play audio</string>
+    <string name="pause_audio">Pause audio</string>
+    <string name="stop_audio">Stop audio</string>
     <string name="send">Send</string>
     <string name="sending">Sending</string>
     <string name="downloading">Downloading</string>

@@ -166,11 +166,14 @@ An APK installed from a file is a sideloaded app. Steamboat asks to send and rec
 ```sh
 ./testdata/load-emulator.sh
 ./testdata/load-images.sh
+./testdata/load-files.sh
 ```
 
-The inbox script writes contacts and threads. The image script copies the wallpapers into the photo library.
+The inbox script writes contacts and threads. The image script copies the wallpapers into the photo library. The file script copies the Dalek voice clip and the kingfisher video into `Download/Steamboat` on the emulator.
 
 ## Thanks
 
 - [Pexels](https://www.pexels.com/) for the test images.
 - [Gogh](https://gogh.website/) for the theme inspirations.
+- [Dalek Voice](https://commons.wikimedia.org/w/index.php?curid=8999430) by Donlock, used unchanged for debug audio tests. Creative Commons Attribution-ShareAlike. The file page also offers the GNU Free Documentation License.
+- [Portrait of a female Kingfisher](https://commons.wikimedia.org/wiki/File:Portrait_of_a_female_Kingfisher.webm) by Mr. Dinkelman, used unchanged for debug video tests. Creative Commons Attribution-ShareAlike.

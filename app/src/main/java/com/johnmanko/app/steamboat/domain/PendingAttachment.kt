@@ -5,4 +5,5 @@ data class PendingAttachment(
     val mime: String,
 ) {
     val isVideo: Boolean get() = mime.startsWith("video/")
+    val isAudio: Boolean get() = mime.startsWith("audio/")
 }

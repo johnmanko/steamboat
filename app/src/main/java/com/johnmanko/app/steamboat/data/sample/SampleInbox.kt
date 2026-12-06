@@ -13,6 +13,7 @@ import com.johnmanko.app.steamboat.data.repo.ImportedSms
 import com.johnmanko.app.steamboat.data.repo.MessageStore
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
+import java.io.File
 
 /**
  * Debug inbox so the emulator has people to text. Contacts are written into
@@ -25,6 +26,7 @@ class SampleInbox(
 ) {
     suspend fun install(): Boolean {
         if (!emulator()) return false
+        ensureSampleAudio()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_INSTALLED, false)) {
             return prefs.getBoolean(KEY_PROVIDER_CONTACTS, false)
@@ -106,6 +108,43 @@ class SampleInbox(
             matchKey = key,
             photoUri = null,
             phoneType = ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE,
+        )
+    }
+
+    private suspend fun ensureSampleAudio() {
+        val keys = listOf(SampleAudio.INCOMING_KEY, SampleAudio.OUTGOING_KEY)
+        store.blankBodies(keys)
+        if (keys.all { store.messageIdForProviderKey(it) != null }) return
+        val bytes = SampleAudio.read(context) ?: return
+        val dir = File(context.filesDir, "media").apply { mkdirs() }
+        val file = File(dir, "sample-dalek.ogg")
+        if (!file.isFile || file.length() != bytes.size.toLong()) file.writeBytes(bytes)
+        val now = System.currentTimeMillis()
+        store.importMessages(
+            listOf(
+                ImportedSms(
+                    providerKey = SampleAudio.INCOMING_KEY,
+                    address = MAYA.number,
+                    body = "",
+                    sentAt = now - 120_000L,
+                    outgoing = false,
+                    seen = true,
+                    status = MessageStatus.RECEIVED,
+                    mediaPath = file.absolutePath,
+                    mediaMime = SampleAudio.MIME,
+                ),
+                ImportedSms(
+                    providerKey = SampleAudio.OUTGOING_KEY,
+                    address = MAYA.number,
+                    body = "",
+                    sentAt = now - 60_000L,
+                    outgoing = true,
+                    seen = true,
+                    status = MessageStatus.SENT,
+                    mediaPath = file.absolutePath,
+                    mediaMime = SampleAudio.MIME,
+                ),
+            ),
         )
     }
 

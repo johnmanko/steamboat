@@ -115,6 +115,9 @@ interface MessageDao {
     @Query("UPDATE messages SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String)
 
+    @Query("UPDATE messages SET body = '' WHERE providerKey IN (:keys) AND body != ''")
+    suspend fun blankBodies(keys: List<String>): Int
+
     @Query(
         """
         UPDATE messages
