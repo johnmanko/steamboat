@@ -109,8 +109,9 @@ import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
 import com.johnmanko.app.steamboat.data.db.MessageEntity
-import com.johnmanko.app.steamboat.data.links.LinkPreviewClient
+import com.johnmanko.app.steamboat.data.links.LinkPreviewStore
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewMode
+import com.johnmanko.app.steamboat.data.prefs.LinkTapAction
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewPreferences
 import com.johnmanko.app.steamboat.data.prefs.LocationPreferences
 import com.johnmanko.app.steamboat.data.prefs.LocationSettings
@@ -148,19 +149,21 @@ fun ThreadRoute(
     quickReplies: QuickReplies,
     location: LocationPreferences,
     linkPreviews: LinkPreviewPreferences,
-    linkPreviewClient: LinkPreviewClient,
+    linkPreviewStore: LinkPreviewStore,
     notificationSettings: NotificationPreferences,
     notifications: NotificationCenter,
     onBack: () -> Unit,
     onLinkContact: (Long) -> Unit,
     onAddPerson: () -> Unit,
     onForward: (String, List<PendingAttachment>) -> Unit,
+    onOpenLinkPreviewSettings: () -> Unit = {},
 ) {
     val conversation by viewModel.conversation.collectAsStateWithLifecycle()
     val members by viewModel.members.collectAsStateWithLifecycle()
     val phrases by quickReplies.phrases.collectAsStateWithLifecycle(emptyList())
     val locationSettings by location.settings.collectAsStateWithLifecycle(LocationSettings())
-    val linkPreviewMode by linkPreviews.mode.collectAsStateWithLifecycle(LinkPreviewMode.ASK)
+    val linkPreviewMode by linkPreviews.mode.collectAsStateWithLifecycle(LinkPreviewMode.NEVER)
+    val linkTap by linkPreviews.tap.collectAsStateWithLifecycle(LinkTapAction.OPEN)
     val alerts by notificationSettings.overrides.collectAsStateWithLifecycle(emptyMap())
     val threadAlert = alerts[conversationId]
     val messages = viewModel.messages.collectAsLazyPagingItems()
@@ -454,8 +457,10 @@ fun ThreadRoute(
                                 senderName = senderName(message, members),
                                 highlighted = message.id == focusMessageId,
                                 linkPreviewMode = linkPreviewMode,
-                                linkPreviews = linkPreviewClient,
+                                linkTap = linkTap,
+                                linkPreviews = linkPreviewStore,
                                 onOpenNote = { noteMessage = message },
+                                onOpenLinkPreviewSettings = onOpenLinkPreviewSettings,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                         }

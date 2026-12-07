@@ -16,8 +16,9 @@ import kotlinx.coroutines.Dispatchers
         ConversationMemberEntity::class,
         MessageEntity::class,
         DeletedMessageEntity::class,
+        LinkPreviewEntity::class,
     ],
-    version = 11,
+    version = 13,
     exportSchema = true,
 )
 abstract class SteamboatDatabase : RoomDatabase() {
@@ -30,6 +31,8 @@ abstract class SteamboatDatabase : RoomDatabase() {
     abstract fun messages(): MessageDao
 
     abstract fun deletedMessages(): DeletedMessageDao
+
+    abstract fun linkPreviews(): LinkPreviewDao
 
     companion object {
         fun create(context: Context): SteamboatDatabase {
@@ -52,6 +55,8 @@ abstract class SteamboatDatabase : RoomDatabase() {
                     MIGRATION_8_9,
                     MIGRATION_9_10,
                     MIGRATION_10_11,
+                    MIGRATION_11_12,
+                    MIGRATION_12_13,
                 )
                 .build()
         }
@@ -108,6 +113,39 @@ abstract class SteamboatDatabase : RoomDatabase() {
                 ).use { it.step() }
                 connection.prepare(
                     "CREATE UNIQUE INDEX IF NOT EXISTS `index_deleted_messages_providerKey` ON `deleted_messages` (`providerKey`)",
+                ).use { it.step() }
+            }
+        }
+
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.prepare(
+                    "ALTER TABLE link_previews ADD COLUMN fetchedAt INTEGER NOT NULL DEFAULT 0",
+                ).use { it.step() }
+                connection.prepare(
+                    "UPDATE link_previews SET fetchedAt = (strftime('%s','now') * 1000) WHERE fetchedAt = 0",
+                ).use { it.step() }
+                connection.prepare(
+                    "CREATE INDEX IF NOT EXISTS `index_link_previews_fetchedAt` ON `link_previews` (`fetchedAt`)",
+                ).use { it.step() }
+            }
+        }
+
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.prepare(
+                    """
+                    CREATE TABLE IF NOT EXISTS `link_previews` (
+                        `messageId` INTEGER NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `imageUrl` TEXT NOT NULL,
+                        PRIMARY KEY(`messageId`, `url`),
+                        FOREIGN KEY(`messageId`) REFERENCES `messages`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
                 ).use { it.step() }
             }
         }
