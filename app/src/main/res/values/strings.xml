@@ -91,6 +91,16 @@
     <string name="unpin">Unpin</string>
     <string name="pinned">Pinned</string>
     <string name="pinned_position">%1$d/%2$d</string>
+    <string name="pin_note">Note</string>
+    <string name="pin_note_title">Pin this message</string>
+    <string name="pin_note_hint">Note</string>
+    <string name="pin_note_body">Add an optional note. It is removed if you unpin the message.</string>
+    <string name="pin_note_save">Save</string>
+    <string name="pin_note_remove">Remove note</string>
+    <string name="view_note">View note</string>
+    <string name="view_media">View media</string>
+    <string name="edit_note">Edit note</string>
+    <string name="add_note">Add note</string>
     <string name="exit_selection">Leave selection</string>
     <string name="selected_mark">Selected</string>
     <plurals name="selected_count">

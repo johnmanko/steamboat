@@ -17,7 +17,7 @@ import kotlinx.coroutines.Dispatchers
         MessageEntity::class,
         DeletedMessageEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class SteamboatDatabase : RoomDatabase() {
@@ -51,6 +51,7 @@ abstract class SteamboatDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
                 )
                 .build()
         }
@@ -107,6 +108,14 @@ abstract class SteamboatDatabase : RoomDatabase() {
                 ).use { it.step() }
                 connection.prepare(
                     "CREATE UNIQUE INDEX IF NOT EXISTS `index_deleted_messages_providerKey` ON `deleted_messages` (`providerKey`)",
+                ).use { it.step() }
+            }
+        }
+
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.prepare(
+                    "ALTER TABLE messages ADD COLUMN pinNote TEXT NOT NULL DEFAULT ''",
                 ).use { it.step() }
             }
         }

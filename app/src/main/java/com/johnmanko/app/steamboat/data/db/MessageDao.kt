@@ -29,8 +29,8 @@ interface MessageDao {
     )
     fun observePinned(conversationId: Long): Flow<List<MessageEntity>>
 
-    @Query("UPDATE messages SET pinnedAt = :pinnedAt WHERE id = :id")
-    suspend fun setPinned(id: Long, pinnedAt: Long)
+    @Query("UPDATE messages SET pinnedAt = :pinnedAt, pinNote = :pinNote WHERE id = :id")
+    suspend fun setPinned(id: Long, pinnedAt: Long, pinNote: String)
 
     @Query(
         """
