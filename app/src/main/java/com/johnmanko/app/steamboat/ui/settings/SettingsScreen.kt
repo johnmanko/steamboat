@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Quickreply
@@ -42,6 +43,7 @@ fun SettingsRoute(
     onOpenLocation: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenThemes: () -> Unit,
+    onOpenLinkPreviews: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     Scaffold(
@@ -102,6 +104,18 @@ fun SettingsRoute(
                         )
                     },
                     onClick = onOpenNotifications,
+                )
+            }
+            item {
+                SettingsRow(
+                    title = stringResource(R.string.link_previews_title),
+                    icon = {
+                        Icon(
+                            Icons.Filled.Link,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = onOpenLinkPreviews,
                 )
             }
             item {

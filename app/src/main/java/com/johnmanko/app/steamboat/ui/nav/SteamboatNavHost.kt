@@ -24,6 +24,7 @@ import com.johnmanko.app.steamboat.ui.inbox.InboxRoute
 import com.johnmanko.app.steamboat.ui.inbox.inboxViewModel
 import com.johnmanko.app.steamboat.ui.replies.QuickRepliesRoute
 import com.johnmanko.app.steamboat.ui.settings.AboutRoute
+import com.johnmanko.app.steamboat.ui.settings.LinkPreviewRoute
 import com.johnmanko.app.steamboat.ui.settings.LocationRoute
 import com.johnmanko.app.steamboat.ui.settings.NotificationSettingsRoute
 import com.johnmanko.app.steamboat.ui.settings.SettingsRoute
@@ -75,6 +76,7 @@ fun SteamboatNavHost(graph: AppGraph) {
                 onOpenLocation = { nav.navigate("location") },
                 onOpenNotifications = { nav.navigate("notifications") },
                 onOpenThemes = { nav.navigate("themes") },
+                onOpenLinkPreviews = { nav.navigate("link-previews") },
                 onOpenAbout = { nav.navigate("about") },
             )
         }
@@ -97,6 +99,12 @@ fun SteamboatNavHost(graph: AppGraph) {
         composable("quick-replies") {
             QuickRepliesRoute(
                 quickReplies = graph.quickReplies,
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable("link-previews") {
+            LinkPreviewRoute(
+                preferences = graph.linkPreviews,
                 onBack = { nav.popBackStack() },
             )
         }
@@ -130,6 +138,8 @@ fun SteamboatNavHost(graph: AppGraph) {
                 viewModel = threadViewModel(id, graph.repository, graph.navigator),
                 quickReplies = graph.quickReplies,
                 location = graph.location,
+                linkPreviews = graph.linkPreviews,
+                linkPreviewClient = graph.linkPreviewClient,
                 notificationSettings = graph.notificationSettings,
                 notifications = graph.notifications,
                 onBack = { nav.popBackStack() },

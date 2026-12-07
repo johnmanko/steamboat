@@ -184,6 +184,12 @@
     <string name="notification_thread_following">This conversation uses the app notification settings.</string>
     <string name="notification_done">Done</string>
     <string name="notification_clue_scheduled">%1$s, %2$s – %3$s</string>
+    <string name="link_previews_title">Link previews</string>
+    <string name="link_previews_body">Show a social preview for a link inside a message.</string>
+    <string name="link_preview_ask">Ask</string>
+    <string name="link_preview_always">Always</string>
+    <string name="link_preview_never">Never</string>
+    <string name="link_preview_show">Show preview</string>
     <string name="ok">OK</string>
     <string name="unread_count">%1$d unread</string>
 </resources>

@@ -3,6 +3,8 @@ package com.johnmanko.app.steamboat.di
 import android.content.Context
 import com.johnmanko.app.steamboat.data.contacts.ContactSync
 import com.johnmanko.app.steamboat.data.db.SteamboatDatabase
+import com.johnmanko.app.steamboat.data.links.LinkPreviewClient
+import com.johnmanko.app.steamboat.data.prefs.LinkPreviewPreferences
 import com.johnmanko.app.steamboat.data.prefs.LocationPreferences
 import com.johnmanko.app.steamboat.data.prefs.NotificationPreferences
 import com.johnmanko.app.steamboat.data.prefs.QuickReplies
@@ -24,6 +26,8 @@ class AppGraph(context: Context) {
     val themes = ThemeLibrary(appContext, ThemeDatabase.create(appContext), ThemePreferences(appContext))
     val quickReplies = QuickReplies(appContext)
     val location = LocationPreferences(appContext)
+    val linkPreviews = LinkPreviewPreferences(appContext)
+    val linkPreviewClient = LinkPreviewClient()
     val notificationSettings = NotificationPreferences(appContext)
     val navigator = OpenRequestBus()
     val notifications = NotificationCenter(appContext, notificationSettings)
