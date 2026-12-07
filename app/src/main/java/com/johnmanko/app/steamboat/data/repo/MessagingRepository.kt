@@ -96,9 +96,14 @@ class MessagingRepository(
 
     fun observePinnedMessages(conversationId: Long) = store.observePinned(conversationId)
 
-    suspend fun setMessagePinned(messageId: Long, pinned: Boolean, note: String = "") =
+    suspend fun setMessagePinned(messageId: Long, pinned: Boolean, note: String? = null) =
         withContext(Dispatchers.IO) {
             store.setMessagePinned(messageId, pinned, note)
+        }
+
+    suspend fun setMessageNote(messageId: Long, note: String) =
+        withContext(Dispatchers.IO) {
+            store.setMessageNote(messageId, note)
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)

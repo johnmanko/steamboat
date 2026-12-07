@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
@@ -127,7 +128,8 @@ import com.johnmanko.app.steamboat.ui.theme.washContentColor
 import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
 import com.johnmanko.app.steamboat.ui.format.formatConversationTime
 import com.johnmanko.app.steamboat.ui.format.formatPhone
-import com.johnmanko.app.steamboat.ui.format.textExcerpt
+import com.johnmanko.app.steamboat.ui.format.searchPreview
+import com.johnmanko.app.steamboat.ui.format.TextExcerpt
 import androidx.compose.foundation.lazy.LazyColumn
 import kotlinx.coroutines.launch
 
@@ -804,14 +806,14 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
     val photo = stringResource(R.string.photo)
     val video = stringResource(R.string.video)
     val audio = stringResource(R.string.audio)
-    val excerpt = remember(hit.body, hit.mediaPath, hit.mediaMime, hit.attachments, query, photo, video, audio) {
+    val preview = remember(hit.body, hit.note, hit.mediaPath, hit.mediaMime, hit.attachments, query, photo, video, audio) {
         val label = when (hit.blankMedia()) {
             BlankMedia.Photo -> photo
             BlankMedia.Video -> video
             BlankMedia.Audio -> audio
-            null -> hit.body
+            null -> null
         }
-        textExcerpt(label, query)
+        searchPreview(hit.body, hit.note, query, label)
     }
     val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     Row(
@@ -839,22 +841,25 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = buildAnnotatedString {
-                    append(excerpt.text)
-                    excerpt.highlights.forEach { range ->
-                        addStyle(
-                            SpanStyle(background = highlight, color = nameColor, fontWeight = FontWeight.SemiBold),
-                            range.first,
-                            range.last + 1,
-                        )
-                    }
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = quiet,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ExcerptLine(preview.message, quiet, highlight, nameColor, maxLines = if (preview.note == null) 2 else 1)
+            preview.note?.let { note ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.StickyNote2,
+                        contentDescription = stringResource(R.string.pin_note),
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .size(14.dp),
+                        tint = quiet,
+                    )
+                    ExcerptLine(note, quiet, highlight, nameColor, maxLines = 1, modifier = Modifier.weight(1f))
+                }
+            }
         }
         Text(
             text = formatConversationTime(hit.sentAt, yesterday),
@@ -862,6 +867,34 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
             color = quiet,
         )
     }
+}
+
+@Composable
+private fun ExcerptLine(
+    excerpt: TextExcerpt,
+    color: Color,
+    highlight: Color,
+    highlightInk: Color,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = buildAnnotatedString {
+            append(excerpt.text)
+            excerpt.highlights.forEach { range ->
+                addStyle(
+                    SpanStyle(background = highlight, color = highlightInk, fontWeight = FontWeight.SemiBold),
+                    range.first,
+                    range.last + 1,
+                )
+            }
+        },
+        modifier = modifier,
+        style = MaterialTheme.typography.bodyMedium,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable

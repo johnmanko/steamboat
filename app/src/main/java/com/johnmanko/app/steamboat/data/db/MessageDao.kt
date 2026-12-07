@@ -44,10 +44,12 @@ interface MessageDao {
                messages.mediaPath AS mediaPath,
                messages.mediaMime AS mediaMime,
                messages.attachments AS attachments,
-               conversations.photoUri AS photoUri
+               conversations.photoUri AS photoUri,
+               messages.pinNote AS note
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
         WHERE messages.body LIKE '%' || :query || '%' ESCAPE '\'
+           OR messages.pinNote LIKE '%' || :query || '%' ESCAPE '\'
         ORDER BY messages.sentAt DESC, messages.id DESC
         """,
     )
@@ -65,12 +67,14 @@ interface MessageDao {
                messages.mediaPath AS mediaPath,
                messages.mediaMime AS mediaMime,
                messages.attachments AS attachments,
-               conversations.photoUri AS photoUri
+               conversations.photoUri AS photoUri,
+               messages.pinNote AS note
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
         WHERE (
             :query = ''
             OR messages.body LIKE '%' || :query || '%' ESCAPE '\'
+            OR messages.pinNote LIKE '%' || :query || '%' ESCAPE '\'
           )
           AND (:pinnedOnly = 0 OR messages.pinnedAt > 0)
           AND (

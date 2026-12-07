@@ -41,7 +41,7 @@ data class MessageEntity(
 ) {
     fun isPinned(): Boolean = pinnedAt > 0L
 
-    fun hasPinNote(): Boolean = isPinned() && pinNote.isNotBlank()
+    fun hasPinNote(): Boolean = pinNote.isNotBlank()
 
     fun mediaParts(): List<PendingAttachment> {
         val stored = MessageAttachments.decode(attachments)

@@ -174,6 +174,7 @@ fun ThreadRoute(
     var forwardMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var pinComposer by remember { mutableStateOf<MessageEntity?>(null) }
     var noteMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var unpinMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var blockRequest by remember { mutableStateOf<BlockRequest?>(null) }
     var unblockRequest by remember { mutableStateOf<List<String>?>(null) }
@@ -626,25 +627,24 @@ fun ThreadRoute(
                         onClick = {
                             val pinned = pendingForward.isPinned()
                             forwardMessage = null
-                            if (pinned) viewModel.setMessagePinned(pendingForward.id, false)
-                            else pinComposer = pendingForward
+                            if (!pinned) {
+                                pinComposer = pendingForward
+                            } else if (pendingForward.hasPinNote()) {
+                                unpinMessage = pendingForward
+                            } else {
+                                viewModel.setMessagePinned(pendingForward.id, false)
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(if (pendingForward.isPinned()) R.string.unpin else R.string.pin)) }
-                    if (pendingForward.isPinned()) {
+                    if (!pendingForward.hasPinNote()) {
                         TextButton(
                             onClick = {
                                 noteMessage = pendingForward
                                 forwardMessage = null
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (pendingForward.hasPinNote()) R.string.edit_note else R.string.add_note,
-                                ),
-                            )
-                        }
+                        ) { Text(stringResource(R.string.add_note)) }
                     }
                     val images = pendingForward.mediaParts().filter { !it.isVideo && !it.isAudio }
                     if (pendingForward.body.isNotBlank() || images.isNotEmpty()) {
@@ -671,7 +671,7 @@ fun ThreadRoute(
         PinNoteDialog(
             title = stringResource(R.string.pin_note_title),
             body = stringResource(R.string.pin_note_body),
-            initial = "",
+            initial = message.pinNote,
             confirmLabel = stringResource(R.string.pin),
             onDismiss = { pinComposer = null },
             onConfirm = { note ->
@@ -683,7 +683,7 @@ fun ThreadRoute(
 
     noteMessage?.let { message ->
         PinNoteDialog(
-            title = stringResource(R.string.pin_note),
+            title = stringResource(if (message.hasPinNote()) R.string.pin_note else R.string.add_note),
             body = null,
             initial = message.pinNote,
             confirmLabel = stringResource(R.string.pin_note_save),
@@ -691,11 +691,34 @@ fun ThreadRoute(
             onDismiss = { noteMessage = null },
             onConfirm = { note ->
                 noteMessage = null
-                viewModel.setMessagePinned(message.id, true, note)
+                viewModel.setMessageNote(message.id, note)
             },
             onRemove = {
                 noteMessage = null
-                viewModel.setMessagePinned(message.id, true, "")
+                viewModel.setMessageNote(message.id, "")
+            },
+        )
+    }
+
+    unpinMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { unpinMessage = null },
+            title = { Text(stringResource(R.string.unpin_note_title)) },
+            text = { Text(stringResource(R.string.unpin_note_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    unpinMessage = null
+                    viewModel.setMessagePinned(message.id, pinned = false, note = "")
+                }) { Text(stringResource(R.string.pin_note_remove)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        unpinMessage = null
+                        viewModel.setMessagePinned(message.id, pinned = false)
+                    }) { Text(stringResource(R.string.keep_note)) }
+                    TextButton(onClick = { unpinMessage = null }) { Text(stringResource(R.string.cancel)) }
+                }
             },
         )
     }
