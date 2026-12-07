@@ -33,4 +33,22 @@ class SocialPreviewTest {
     fun aPageWithoutATitleOrDescriptionHasNoPreview() {
         assertNull(parseSocialPreview("<html><body>Hello</body></html>"))
     }
+
+    @Test
+    fun anEmptyMetaValueDoesNotHideTheRealTitle() {
+        val html = """
+            <meta name="keywords" content="">
+            <meta property="og:title" content="Republican midterm losses">
+            <meta property="og:description" content="A Yahoo article">
+        """.trimIndent()
+        val preview = parseSocialPreview(html)
+        assertEquals("Republican midterm losses", preview?.title)
+        assertEquals("A Yahoo article", preview?.description)
+    }
+
+    @Test
+    fun numericEntitiesInTheDescriptionBecomeCharacters() {
+        val html = """<meta property="og:description" content="JD Vance&#x27;s speech">"""
+        assertEquals("JD Vance's speech", parseSocialPreview(html)?.description)
+    }
 }

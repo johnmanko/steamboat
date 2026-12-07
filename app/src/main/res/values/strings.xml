@@ -194,12 +194,45 @@
     <string name="notification_thread_following">This conversation uses the app notification settings.</string>
     <string name="notification_done">Done</string>
     <string name="notification_clue_scheduled">%1$s, %2$s – %3$s</string>
-    <string name="link_previews_title">Link previews</string>
-    <string name="link_previews_body">Show a social preview for a link inside a message.</string>
+    <string name="link_previews_title">Links</string>
+    <string name="links_general">General</string>
+    <string name="links_social">Social Preview</string>
+    <string name="link_tap_body">Choose what happens when you tap a link in a message.</string>
+    <string name="link_tap">When a link is tapped</string>
+    <string name="link_tap_open">Open in browser</string>
+    <string name="link_tap_copy">Copy to clipboard</string>
+    <string name="link_tap_ask">Always ask</string>
+    <string name="link_previews_body">Choose when a link is fetched. A preview that is already saved stays on the message.</string>
     <string name="link_preview_ask">Ask</string>
     <string name="link_preview_always">Always</string>
     <string name="link_preview_never">Never</string>
+    <string name="link_preview_mode">Show previews</string>
+    <string name="link_preview_disabled">Link previews are disabled. Tap to change this in settings.</string>
     <string name="link_preview_show">Show preview</string>
+    <string name="link_preview_show_host">Show preview · %1$s</string>
+    <string name="link_preview_age">Delete old previews</string>
+    <string name="link_preview_age_body">Remove saved previews after they reach this age. This keeps storage down.</string>
+    <string name="link_preview_age_amount">Age</string>
+    <string name="link_preview_age_unit">Unit</string>
+    <string name="link_preview_age_days">Days</string>
+    <string name="link_preview_age_weeks">Weeks</string>
+    <string name="link_preview_age_months">Months</string>
+    <plurals name="link_preview_age_day">
+        <item quantity="one">Saved previews older than %d day are deleted.</item>
+        <item quantity="other">Saved previews older than %d days are deleted.</item>
+    </plurals>
+    <plurals name="link_preview_age_week">
+        <item quantity="one">Saved previews older than %d week are deleted.</item>
+        <item quantity="other">Saved previews older than %d weeks are deleted.</item>
+    </plurals>
+    <plurals name="link_preview_age_month">
+        <item quantity="one">Saved previews older than %d month are deleted.</item>
+        <item quantity="other">Saved previews older than %d months are deleted.</item>
+    </plurals>
+    <string name="link_preview_purge">Delete saved previews now</string>
+    <string name="link_preview_purge_body">Saved previews are kept on this device. Deleting them does not change the setting above.</string>
+    <string name="link_preview_purge_confirm">Delete every saved link preview? Messages can fetch them again.</string>
+    <string name="link_preview_purge_confirm_aged">Delete old previews is on. Delete now removes every saved preview, including ones that have not reached that age.</string>
     <string name="ok">OK</string>
     <string name="unread_count">%1$d unread</string>
 </resources>

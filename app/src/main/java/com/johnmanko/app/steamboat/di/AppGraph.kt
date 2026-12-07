@@ -4,6 +4,8 @@ import android.content.Context
 import com.johnmanko.app.steamboat.data.contacts.ContactSync
 import com.johnmanko.app.steamboat.data.db.SteamboatDatabase
 import com.johnmanko.app.steamboat.data.links.LinkPreviewClient
+import com.johnmanko.app.steamboat.data.links.LinkPreviewStore
+import kotlinx.coroutines.flow.first
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewPreferences
 import com.johnmanko.app.steamboat.data.prefs.LocationPreferences
 import com.johnmanko.app.steamboat.data.prefs.NotificationPreferences
@@ -23,18 +25,22 @@ import com.johnmanko.app.steamboat.notify.NotificationCenter
 
 class AppGraph(context: Context) {
     private val appContext = context.applicationContext
+    private val database = SteamboatDatabase.create(appContext)
     val themes = ThemeLibrary(appContext, ThemeDatabase.create(appContext), ThemePreferences(appContext))
     val quickReplies = QuickReplies(appContext)
     val location = LocationPreferences(appContext)
     val linkPreviews = LinkPreviewPreferences(appContext)
-    val linkPreviewClient = LinkPreviewClient()
+    val linkPreviewStore = LinkPreviewStore(
+        records = database.linkPreviews(),
+        fetch = LinkPreviewClient()::fetch,
+        age = { linkPreviews.retention.first().ageOrNull() },
+    )
     val notificationSettings = NotificationPreferences(appContext)
     val navigator = OpenRequestBus()
     val notifications = NotificationCenter(appContext, notificationSettings)
     val repository: MessagingRepository
 
     init {
-        val database = SteamboatDatabase.create(appContext)
         val store = MessageStore(database)
         repository = MessagingRepository(
             context = appContext,

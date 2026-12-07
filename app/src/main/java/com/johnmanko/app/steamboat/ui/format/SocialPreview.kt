@@ -42,15 +42,24 @@ private fun metaContent(html: String, key: String): String? {
 private fun attributes(tag: String): Map<String, String> {
     val values = LinkedHashMap<String, String>()
     for (match in attribute.findAll(tag)) {
-        val raw = match.groupValues.drop(2).first { it.isNotEmpty() }
+        val raw = match.groupValues.drop(2).firstOrNull { it.isNotEmpty() }.orEmpty()
         values[match.groupValues[1].lowercase()] = decodeHtml(raw).trim()
     }
     return values
 }
 
-private fun decodeHtml(value: String): String = value
-    .replace("&#39;", "'")
-    .replace("&quot;", "\"")
-    .replace("&lt;", "<")
-    .replace("&gt;", ">")
-    .replace("&amp;", "&")
+private val numericEntity = Regex("""&#(x?[0-9a-fA-F]+);""")
+
+private fun decodeHtml(value: String): String {
+    val named = value
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+    return numericEntity.replace(named) { match ->
+        val body = match.groupValues[1]
+        val code = if (body.startsWith("x", ignoreCase = true)) body.drop(1).toInt(16) else body.toInt()
+        if (code in 0..0x10FFFF) Character.toChars(code).concatToString() else match.value
+    }
+}

@@ -62,6 +62,11 @@ class SteamboatApp : Application() {
             graph.themes.watch()
         }
         graph.notifications.ensureChannel()
+        appScope.launch(Dispatchers.IO) {
+            graph.linkPreviews.retention.collect { retention ->
+                graph.linkPreviewStore.deleteExpired(retention.ageOrNull())
+            }
+        }
         appScope.launch {
             val wroteSampleContacts = graph.repository.installSampleInbox()
             val canReadContacts = ContextCompat.checkSelfPermission(

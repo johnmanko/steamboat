@@ -105,6 +105,7 @@ fun SteamboatNavHost(graph: AppGraph) {
         composable("link-previews") {
             LinkPreviewRoute(
                 preferences = graph.linkPreviews,
+                store = graph.linkPreviewStore,
                 onBack = { nav.popBackStack() },
             )
         }
@@ -139,7 +140,7 @@ fun SteamboatNavHost(graph: AppGraph) {
                 quickReplies = graph.quickReplies,
                 location = graph.location,
                 linkPreviews = graph.linkPreviews,
-                linkPreviewClient = graph.linkPreviewClient,
+                linkPreviewStore = graph.linkPreviewStore,
                 notificationSettings = graph.notificationSettings,
                 notifications = graph.notifications,
                 onBack = { nav.popBackStack() },
@@ -149,6 +150,7 @@ fun SteamboatNavHost(graph: AppGraph) {
                     graph.navigator.stageForward(text, media)
                     nav.navigate("contacts/forward")
                 },
+                onOpenLinkPreviewSettings = { nav.navigate("link-previews") },
             )
         }
         composable("contacts/forward") {

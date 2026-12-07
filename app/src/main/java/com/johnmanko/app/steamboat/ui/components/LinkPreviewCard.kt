@@ -1,16 +1,23 @@
 package com.johnmanko.app.steamboat.ui.components
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +35,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.johnmanko.app.steamboat.R
-import com.johnmanko.app.steamboat.data.links.LinkPreviewClient
+import com.johnmanko.app.steamboat.data.db.LinkPreviewEntity
+import com.johnmanko.app.steamboat.data.links.LinkPreviewStore
+import com.johnmanko.app.steamboat.data.links.toSocialPreview
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewMode
 import com.johnmanko.app.steamboat.ui.format.SocialPreview
 import java.net.HttpURLConnection
@@ -38,34 +47,98 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun LinkPreviewSlot(
+    messageId: Long,
     url: String,
     mode: LinkPreviewMode,
-    client: LinkPreviewClient,
-    tint: Color,
+    saved: LinkPreviewEntity?,
+    store: LinkPreviewStore,
+    showHost: Boolean,
+    onOpen: () -> Unit,
+    onLongClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    if (mode == LinkPreviewMode.NEVER) return
-    var preview by remember(url) { mutableStateOf(client.peek(url)) }
-    var requested by remember(url, mode) { mutableStateOf(mode == LinkPreviewMode.ALWAYS || preview != null) }
-    LaunchedEffect(url, requested) {
-        if (requested) preview = client.load(url)
-    }
-    if (!requested) {
-        TextButton(onClick = { requested = true }, modifier = modifier) {
-            Text(stringResource(R.string.link_preview_show), color = tint)
-        }
+    val card = saved?.toSocialPreview()
+    if (card != null) {
+        SocialPreviewCard(card, onOpen, onLongClick, modifier)
         return
     }
-    val card = preview ?: return
-    SocialPreviewCard(card, modifier)
+    if (saved != null || mode == LinkPreviewMode.NEVER) return
+    var requested by remember(messageId, url) { mutableStateOf(false) }
+    val fetch = mode == LinkPreviewMode.ALWAYS || requested
+    LaunchedEffect(messageId, url, fetch) {
+        if (fetch) store.ensure(messageId, url)
+    }
+    if (!fetch) {
+        val host = remember(url) { previewHost(url) }
+        PreviewToast(
+            text = if (showHost) {
+                stringResource(R.string.link_preview_show_host, host)
+            } else {
+                stringResource(R.string.link_preview_show)
+            },
+            onClick = { requested = true },
+            modifier = modifier,
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SocialPreviewCard(preview: SocialPreview, modifier: Modifier = Modifier) {
+fun PreviewToast(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    Row(
+        modifier = modifier
+            .shadow(2.dp, shape)
+            .clip(shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .background(scheme.primaryContainer)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(16.dp),
+                tint = scheme.onPrimaryContainer,
+            )
+        }
+        Text(
+            text = text,
+            color = scheme.onPrimaryContainer,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun previewHost(url: String): String =
+    runCatching { URI(url).host }.getOrNull()?.removePrefix("www.").orEmpty().ifEmpty { url }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SocialPreviewCard(
+    preview: SocialPreview,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .background(Color.Black.copy(alpha = 0.08f)),
     ) {
         preview.imageUrl?.let { imageUrl ->

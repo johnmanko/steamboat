@@ -1,5 +1,9 @@
 package com.johnmanko.app.steamboat.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +20,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
-import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,11 +29,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -37,14 +43,18 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.db.MessageEntity
-import com.johnmanko.app.steamboat.data.links.LinkPreviewClient
+import com.johnmanko.app.steamboat.data.links.LinkPreviewStore
+import com.johnmanko.app.steamboat.data.links.showPreviewDisabledNotice
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewMode
+import com.johnmanko.app.steamboat.data.prefs.LinkTapAction
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.ui.format.formatMessageTime
 import com.johnmanko.app.steamboat.ui.format.textLinks
@@ -63,12 +73,27 @@ fun MessageBubble(
     senderName: String? = null,
     highlighted: Boolean = false,
     linkPreviewMode: LinkPreviewMode = LinkPreviewMode.NEVER,
-    linkPreviews: LinkPreviewClient? = null,
+    linkTap: LinkTapAction = LinkTapAction.OPEN,
+    linkPreviews: LinkPreviewStore? = null,
     onOpenNote: () -> Unit = {},
+    onOpenLinkPreviewSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val pastel = LocalPastel.current
     val yesterday = stringResource(R.string.yesterday)
+    val context = LocalContext.current
+    var pendingLink by remember(message.id) { mutableStateOf<String?>(null) }
+    val copied = stringResource(R.string.copied)
+    val handleLink = { url: String ->
+        when (linkTap) {
+            LinkTapAction.OPEN -> openLink(context, url)
+            LinkTapAction.COPY -> {
+                copyLink(context, url)
+                Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+            }
+            LinkTapAction.ASK -> pendingLink = url
+        }
+    }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start,
@@ -91,23 +116,8 @@ fun MessageBubble(
             else -> null
         }
         var audioWide by remember(message.id) { mutableStateOf(false) }
-        var chooser by remember(message.id) { mutableStateOf(false) }
-        var mediaRequest by remember(message.id) { mutableIntStateOf(0) }
         val media = message.mediaParts()
         val noted = message.hasPinNote()
-        val visual = media.any { !it.isAudio }
-        val onBubbleTap = {
-            when {
-                noted && visual -> chooser = true
-                noted -> onOpenNote()
-                else -> onActions()
-            }
-        }
-        val onMediaTap: (() -> Unit)? = if (noted && visual) {
-            { chooser = true }
-        } else {
-            null
-        }
         Surface(
             modifier = Modifier
                 .then(if (audioWide) Modifier.fillMaxWidth() else Modifier)
@@ -124,7 +134,9 @@ fun MessageBubble(
                         if (pinned) Modifier.background(LocalThemeWash.current.reversed()) else Modifier,
                     )
                     .combinedClickable(
-                        onClick = onBubbleTap,
+                        interactionSource = null,
+                        indication = null,
+                        onClick = {},
                         onLongClick = onActions,
                     )
                     .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -149,45 +161,65 @@ fun MessageBubble(
                         onAudioExpanded = { open -> audioWide = open },
                     )
                 }
-                videos.forEachIndexed { index, part ->
+                videos.forEach { part ->
                     MessageMedia(
                         path = part.path,
                         mime = part.mime,
                         tint = ink,
                         onLongClick = onActions,
-                        onTap = onMediaTap,
-                        openRequest = if (index == 0) mediaRequest else 0,
                     )
                 }
                 if (images.size >= 2) {
                     ImageCollage(
                         images,
                         onLongClick = onActions,
-                        onTap = onMediaTap,
-                        openRequest = if (videos.isEmpty()) mediaRequest else 0,
                     )
                 } else {
-                    images.forEachIndexed { index, part ->
+                    images.forEach { part ->
                         MessageMedia(
                             path = part.path,
                             mime = part.mime,
                             onLongClick = onActions,
-                            onTap = onMediaTap,
-                            openRequest = if (videos.isEmpty() && index == 0) mediaRequest else 0,
                         )
                     }
                 }
                 if (message.body.isNotBlank()) {
-                    MessageBody(message.body, ink)
-                    val previewUrl = textLinks(message.body).firstOrNull()?.url
-                    if (previewUrl != null && linkPreviews != null) {
-                        LinkPreviewSlot(
-                            url = previewUrl,
-                            mode = linkPreviewMode,
-                            client = linkPreviews,
-                            tint = ink,
-                        )
+                    MessageBody(message.body, ink, handleLink)
+                    val links = textLinks(message.body)
+                    if (links.isNotEmpty() && linkPreviews != null) {
+                        val saved by linkPreviews.observe(message.id)
+                            .collectAsStateWithLifecycle(emptyList())
+                        links.forEach { link ->
+                            LinkPreviewSlot(
+                                messageId = message.id,
+                                url = link.url,
+                                mode = linkPreviewMode,
+                                saved = saved.firstOrNull { it.url == link.url },
+                                store = linkPreviews,
+                                showHost = links.size > 1,
+                                onOpen = { handleLink(link.url) },
+                                onLongClick = onActions,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
+                        if (showPreviewDisabledNotice(linkPreviewMode, links.map { it.url }, saved.map { it.url }.toSet())) {
+                            PreviewToast(
+                                text = stringResource(R.string.link_preview_disabled),
+                                onClick = onOpenLinkPreviewSettings,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
                     }
+                }
+                if (noted) {
+                    PreviewToast(
+                        text = message.pinNote,
+                        onClick = onOpenNote,
+                        leadingIcon = Icons.AutoMirrored.Filled.StickyNote2,
+                        maxLines = 2,
+                        onLongClick = onActions,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
                 }
                 Row(
                     modifier = Modifier
@@ -204,16 +236,6 @@ fun MessageBubble(
                                 .size(14.dp),
                             tint = mark,
                         )
-                        if (noted) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.StickyNote2,
-                                contentDescription = stringResource(R.string.pin_note),
-                                modifier = Modifier
-                                    .padding(end = 4.dp)
-                                    .size(14.dp),
-                                tint = mark,
-                            )
-                        }
                     }
                     Text(
                         text = statusLine(message, yesterday),
@@ -223,26 +245,27 @@ fun MessageBubble(
                 }
             }
         }
-        if (chooser) {
-            MediaOrNoteOverlay(
-                onMedia = {
-                    chooser = false
-                    mediaRequest += 1
+        pendingLink?.let { url ->
+            LinkActionOverlay(
+                onOpen = {
+                    pendingLink = null
+                    openLink(context, url)
                 },
-                onNote = {
-                    chooser = false
-                    onOpenNote()
+                onCopy = {
+                    pendingLink = null
+                    copyLink(context, url)
+                    Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                 },
-                onDismiss = { chooser = false },
+                onDismiss = { pendingLink = null },
             )
         }
     }
 }
 
 @Composable
-private fun MediaOrNoteOverlay(
-    onMedia: () -> Unit,
-    onNote: () -> Unit,
+private fun LinkActionOverlay(
+    onOpen: () -> Unit,
+    onCopy: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Dialog(
@@ -253,8 +276,8 @@ private fun MediaOrNoteOverlay(
             modifier = Modifier.padding(horizontal = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            OverlayChoice(Icons.Filled.Image, stringResource(R.string.view_media), onMedia)
-            OverlayChoice(Icons.AutoMirrored.Filled.StickyNote2, stringResource(R.string.view_note), onNote)
+            OverlayChoice(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.link_tap_open), onOpen)
+            OverlayChoice(Icons.Filled.ContentCopy, stringResource(R.string.link_tap_copy), onCopy)
         }
     }
 }
@@ -284,14 +307,16 @@ private fun OverlayChoice(icon: ImageVector, label: String, onClick: () -> Unit)
             Text(
                 text = label,
                 modifier = Modifier.padding(top = 12.dp),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
             )
         }
     }
 }
 
 @Composable
-private fun MessageBody(body: String, color: Color) {
+private fun MessageBody(body: String, color: Color, onLink: (String) -> Unit) {
+    val currentLink = rememberUpdatedState(onLink)
     val annotated = remember(body, color) {
         val links = textLinks(body)
         buildAnnotatedString {
@@ -304,8 +329,15 @@ private fun MessageBody(body: String, color: Color) {
             )
             var cursor = 0
             for (link in links) {
+                val url = link.url
                 append(body.substring(cursor, link.start))
-                pushLink(LinkAnnotation.Url(url = link.url, styles = linkStyle))
+                pushLink(
+                    LinkAnnotation.Url(
+                        url = url,
+                        styles = linkStyle,
+                        linkInteractionListener = { currentLink.value(url) },
+                    ),
+                )
                 append(body.substring(link.start, link.endExclusive))
                 pop()
                 cursor = link.endExclusive
@@ -319,6 +351,16 @@ private fun MessageBody(body: String, color: Color) {
         color = color,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
+}
+
+private fun openLink(context: android.content.Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+    runCatching { context.startActivity(intent) }
+}
+
+private fun copyLink(context: android.content.Context, url: String) {
+    val clip = ClipData.newPlainText("link", url)
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
 }
 
 @Composable
