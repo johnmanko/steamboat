@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "1dcd969da9250a6d88c7634dd517e58053faa925",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "steamboat",
+      "include-component-in-tag": false,
+      "changelog-path": "CHANGELOG.md",
+      "prerelease": true,
+      "prerelease-type": "rc",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "app/build.gradle.kts"
+        },
+        {
+          "type": "generic",
+          "path": "README.md"
+        }
+      ]
+    }
+  }
+}

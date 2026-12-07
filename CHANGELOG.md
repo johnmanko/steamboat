@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.0.0
+## 1.0.0-rc1
 
-First release. Android 10 (API 29) and newer.
+First release candidate. Android 10 (API 29) and newer.
 
 ### Messaging
 
