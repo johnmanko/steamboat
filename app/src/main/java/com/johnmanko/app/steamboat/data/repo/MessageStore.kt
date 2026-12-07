@@ -12,7 +12,7 @@ import com.johnmanko.app.steamboat.domain.GroupPerson
 import com.johnmanko.app.steamboat.domain.Groups
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
-import com.johnmanko.app.steamboat.domain.storedPinNote
+import com.johnmanko.app.steamboat.domain.updatedPinState
 
 data class ImportedSms(
     val providerKey: String,
@@ -61,14 +61,21 @@ class MessageStore(private val database: SteamboatDatabase) {
 
     fun observePinned(conversationId: Long) = messages.observePinned(conversationId)
 
-    suspend fun setMessagePinned(messageId: Long, pinned: Boolean, note: String = "") {
-        val existing = messages.get(messageId)
-        val pinnedAt = when {
-            !pinned -> 0L
-            existing != null && existing.pinnedAt > 0L -> existing.pinnedAt
-            else -> System.currentTimeMillis()
-        }
-        messages.setPinned(messageId, pinnedAt, storedPinNote(pinned, note))
+    suspend fun setMessagePinned(messageId: Long, pinned: Boolean, note: String? = null) {
+        val existing = messages.get(messageId) ?: return
+        val next = updatedPinState(
+            pinnedAt = existing.pinnedAt,
+            note = existing.pinNote,
+            pinned = pinned,
+            replacementNote = note,
+            now = System.currentTimeMillis(),
+        )
+        messages.setPinned(messageId, next.pinnedAt, next.note)
+    }
+
+    suspend fun setMessageNote(messageId: Long, note: String) {
+        val existing = messages.get(messageId) ?: return
+        messages.setPinned(messageId, existing.pinnedAt, note.trim())
     }
 
     fun searchMessages(query: String) = messages.search(query)

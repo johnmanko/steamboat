@@ -94,7 +94,10 @@
     <string name="pin_note">Note</string>
     <string name="pin_note_title">Pin this message</string>
     <string name="pin_note_hint">Note</string>
-    <string name="pin_note_body">Add an optional note. It is removed if you unpin the message.</string>
+    <string name="pin_note_body">Add an optional note. It stays on the message if you unpin it.</string>
+    <string name="keep_note">Keep note</string>
+    <string name="unpin_note_title">Unpin this message?</string>
+    <string name="unpin_note_body">This message has a note. Remove the note, or keep it on the message?</string>
     <string name="pin_note_save">Save</string>
     <string name="pin_note_remove">Remove note</string>
     <string name="view_note">View note</string>

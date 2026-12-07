@@ -259,8 +259,12 @@ class ThreadViewModel(
         viewModelScope.launch { repository.retry(messageId) }
     }
 
-    fun setMessagePinned(messageId: Long, pinned: Boolean, note: String = "") {
+    fun setMessagePinned(messageId: Long, pinned: Boolean, note: String? = null) {
         viewModelScope.launch { repository.setMessagePinned(messageId, pinned, note) }
+    }
+
+    fun setMessageNote(messageId: Long, note: String) {
+        viewModelScope.launch { repository.setMessageNote(messageId, note) }
     }
 
     fun unlink() {

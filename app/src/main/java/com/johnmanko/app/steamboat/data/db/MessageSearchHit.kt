@@ -14,6 +14,7 @@ data class MessageSearchHit(
     val mediaMime: String? = null,
     val attachments: String? = null,
     val photoUri: String? = null,
+    val note: String = "",
 ) {
     /** Label for a hit whose body is empty, based on the media it carries. */
     fun blankMedia(): BlankMedia? {
