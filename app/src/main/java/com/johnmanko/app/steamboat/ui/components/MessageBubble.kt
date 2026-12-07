@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.db.MessageEntity
+import com.johnmanko.app.steamboat.data.links.LinkPreviewClient
+import com.johnmanko.app.steamboat.data.prefs.LinkPreviewMode
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.ui.format.formatMessageTime
 import com.johnmanko.app.steamboat.ui.format.textLinks
@@ -52,6 +54,8 @@ fun MessageBubble(
     onActions: () -> Unit,
     senderName: String? = null,
     highlighted: Boolean = false,
+    linkPreviewMode: LinkPreviewMode = LinkPreviewMode.NEVER,
+    linkPreviews: LinkPreviewClient? = null,
     modifier: Modifier = Modifier,
 ) {
     val pastel = LocalPastel.current
@@ -128,6 +132,15 @@ fun MessageBubble(
                 }
                 if (message.body.isNotBlank()) {
                     MessageBody(message.body, ink)
+                    val previewUrl = textLinks(message.body).firstOrNull()?.url
+                    if (previewUrl != null && linkPreviews != null) {
+                        LinkPreviewSlot(
+                            url = previewUrl,
+                            mode = linkPreviewMode,
+                            client = linkPreviews,
+                            tint = ink,
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier

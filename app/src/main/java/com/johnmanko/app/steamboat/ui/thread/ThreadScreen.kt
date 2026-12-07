@@ -109,6 +109,9 @@ import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
 import com.johnmanko.app.steamboat.data.db.MessageEntity
+import com.johnmanko.app.steamboat.data.links.LinkPreviewClient
+import com.johnmanko.app.steamboat.data.prefs.LinkPreviewMode
+import com.johnmanko.app.steamboat.data.prefs.LinkPreviewPreferences
 import com.johnmanko.app.steamboat.data.prefs.LocationPreferences
 import com.johnmanko.app.steamboat.data.prefs.LocationSettings
 import com.johnmanko.app.steamboat.data.prefs.NotificationPreferences
@@ -144,6 +147,8 @@ fun ThreadRoute(
     viewModel: ThreadViewModel,
     quickReplies: QuickReplies,
     location: LocationPreferences,
+    linkPreviews: LinkPreviewPreferences,
+    linkPreviewClient: LinkPreviewClient,
     notificationSettings: NotificationPreferences,
     notifications: NotificationCenter,
     onBack: () -> Unit,
@@ -155,6 +160,7 @@ fun ThreadRoute(
     val members by viewModel.members.collectAsStateWithLifecycle()
     val phrases by quickReplies.phrases.collectAsStateWithLifecycle(emptyList())
     val locationSettings by location.settings.collectAsStateWithLifecycle(LocationSettings())
+    val linkPreviewMode by linkPreviews.mode.collectAsStateWithLifecycle(LinkPreviewMode.ASK)
     val alerts by notificationSettings.overrides.collectAsStateWithLifecycle(emptyMap())
     val threadAlert = alerts[conversationId]
     val messages = viewModel.messages.collectAsLazyPagingItems()
@@ -445,6 +451,8 @@ fun ThreadRoute(
                                 onActions = { forwardMessage = message },
                                 senderName = senderName(message, members),
                                 highlighted = message.id == focusMessageId,
+                                linkPreviewMode = linkPreviewMode,
+                                linkPreviews = linkPreviewClient,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                         }
