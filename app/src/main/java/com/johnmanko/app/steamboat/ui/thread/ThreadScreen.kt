@@ -169,6 +169,8 @@ fun ThreadRoute(
     var listHeight by remember { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
     var forwardMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var pinComposer by remember { mutableStateOf<MessageEntity?>(null) }
+    var noteMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var blockRequest by remember { mutableStateOf<BlockRequest?>(null) }
     var unblockRequest by remember { mutableStateOf<List<String>?>(null) }
@@ -453,6 +455,7 @@ fun ThreadRoute(
                                 highlighted = message.id == focusMessageId,
                                 linkPreviewMode = linkPreviewMode,
                                 linkPreviews = linkPreviewClient,
+                                onOpenNote = { noteMessage = message },
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                         }
@@ -616,13 +619,28 @@ fun ThreadRoute(
                     ) { Text(stringResource(R.string.forward)) }
                     TextButton(
                         onClick = {
-                            val id = pendingForward.id
                             val pinned = pendingForward.isPinned()
                             forwardMessage = null
-                            viewModel.setMessagePinned(id, !pinned)
+                            if (pinned) viewModel.setMessagePinned(pendingForward.id, false)
+                            else pinComposer = pendingForward
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(if (pendingForward.isPinned()) R.string.unpin else R.string.pin)) }
+                    if (pendingForward.isPinned()) {
+                        TextButton(
+                            onClick = {
+                                noteMessage = pendingForward
+                                forwardMessage = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (pendingForward.hasPinNote()) R.string.edit_note else R.string.add_note,
+                                ),
+                            )
+                        }
+                    }
                     val images = pendingForward.mediaParts().filter { !it.isVideo && !it.isAudio }
                     if (pendingForward.body.isNotBlank() || images.isNotEmpty()) {
                         TextButton(
@@ -642,6 +660,39 @@ fun ThreadRoute(
                 }
             }
         }
+    }
+
+    pinComposer?.let { message ->
+        PinNoteDialog(
+            title = stringResource(R.string.pin_note_title),
+            body = stringResource(R.string.pin_note_body),
+            initial = "",
+            confirmLabel = stringResource(R.string.pin),
+            onDismiss = { pinComposer = null },
+            onConfirm = { note ->
+                pinComposer = null
+                viewModel.setMessagePinned(message.id, true, note)
+            },
+        )
+    }
+
+    noteMessage?.let { message ->
+        PinNoteDialog(
+            title = stringResource(R.string.pin_note),
+            body = null,
+            initial = message.pinNote,
+            confirmLabel = stringResource(R.string.pin_note_save),
+            removeLabel = stringResource(R.string.pin_note_remove),
+            onDismiss = { noteMessage = null },
+            onConfirm = { note ->
+                noteMessage = null
+                viewModel.setMessagePinned(message.id, true, note)
+            },
+            onRemove = {
+                noteMessage = null
+                viewModel.setMessagePinned(message.id, true, "")
+            },
+        )
     }
 
     UnblockNumberDialog(
@@ -724,6 +775,48 @@ fun ThreadRoute(
             onRemove = viewModel::removePerson,
         )
     }
+}
+
+@Composable
+private fun PinNoteDialog(
+    title: String,
+    body: String?,
+    initial: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+    removeLabel: String? = null,
+    onRemove: (() -> Unit)? = null,
+) {
+    var note by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                if (!body.isNullOrBlank()) {
+                    Text(body, modifier = Modifier.padding(bottom = 12.dp))
+                }
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text(stringResource(R.string.pin_note_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(note) }) { Text(confirmLabel) }
+        },
+        dismissButton = {
+            Row {
+                if (removeLabel != null && onRemove != null && initial.isNotBlank()) {
+                    TextButton(onClick = onRemove) { Text(removeLabel) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
 }
 
 @Composable

@@ -57,8 +57,13 @@ fun ImageCollage(
     images: List<PendingAttachment>,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    onTap: (() -> Unit)? = null,
+    openRequest: Int = 0,
 ) {
     var open by remember { mutableStateOf(false) }
+    LaunchedEffect(openRequest) {
+        if (openRequest > 0) open = true
+    }
     val shown = images.take(3)
     val overflow = images.size > 3
     Column(
@@ -67,13 +72,13 @@ fun ImageCollage(
             .height(if (images.size == 2) 132.dp else 176.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(
-                if (onLongClick == null) {
+                if (onLongClick == null && onTap == null) {
                     Modifier.clickable { open = true }
                 } else {
-                    Modifier.pointerInput(onLongClick) {
+                    Modifier.pointerInput(onLongClick, onTap) {
                         detectTapGestures(
-                            onTap = { open = true },
-                            onLongPress = { onLongClick() },
+                            onTap = { if (onTap != null) onTap() else open = true },
+                            onLongPress = { onLongClick?.invoke() },
                         )
                     }
                 },

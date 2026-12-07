@@ -88,6 +88,8 @@ fun MessageMedia(
     tint: Color = Color.Unspecified,
     onLongClick: (() -> Unit)? = null,
     onAudioExpanded: ((Boolean) -> Unit)? = null,
+    onTap: (() -> Unit)? = null,
+    openRequest: Int = 0,
 ) {
     if (mime?.startsWith("audio/") == true) {
         AudioClip(
@@ -103,6 +105,9 @@ fun MessageMedia(
     val video = mime?.startsWith("video/") == true
     var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
     var open by remember(path) { mutableStateOf(false) }
+    LaunchedEffect(openRequest) {
+        if (openRequest > 0) open = true
+    }
     LaunchedEffect(path, video) {
         bitmap = withContext(Dispatchers.IO) {
             if (video) videoFrame(path) else decodeSampled(path, 900)
@@ -115,13 +120,13 @@ fun MessageMedia(
             .clip(RoundedCornerShape(12.dp))
             .background(Color.Black.copy(alpha = 0.18f))
             .then(
-                if (onLongClick == null) {
+                if (onLongClick == null && onTap == null) {
                     Modifier.clickable { open = true }
                 } else {
-                    Modifier.pointerInput(onLongClick) {
+                    Modifier.pointerInput(onLongClick, onTap) {
                         detectTapGestures(
-                            onTap = { open = true },
-                            onLongPress = { onLongClick() },
+                            onTap = { if (onTap != null) onTap() else open = true },
+                            onLongPress = { onLongClick?.invoke() },
                         )
                     }
                 },

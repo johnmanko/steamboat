@@ -12,6 +12,7 @@ import com.johnmanko.app.steamboat.domain.GroupPerson
 import com.johnmanko.app.steamboat.domain.Groups
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
+import com.johnmanko.app.steamboat.domain.storedPinNote
 
 data class ImportedSms(
     val providerKey: String,
@@ -60,8 +61,14 @@ class MessageStore(private val database: SteamboatDatabase) {
 
     fun observePinned(conversationId: Long) = messages.observePinned(conversationId)
 
-    suspend fun setMessagePinned(messageId: Long, pinned: Boolean) {
-        messages.setPinned(messageId, if (pinned) System.currentTimeMillis() else 0L)
+    suspend fun setMessagePinned(messageId: Long, pinned: Boolean, note: String = "") {
+        val existing = messages.get(messageId)
+        val pinnedAt = when {
+            !pinned -> 0L
+            existing != null && existing.pinnedAt > 0L -> existing.pinnedAt
+            else -> System.currentTimeMillis()
+        }
+        messages.setPinned(messageId, pinnedAt, storedPinNote(pinned, note))
     }
 
     fun searchMessages(query: String) = messages.search(query)
