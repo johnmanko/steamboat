@@ -123,7 +123,7 @@ Synthwave Everything. Maya Chen, with a custom silent setting and the clue under
 
 ## Build
 
-JDK 21, Android SDK 37. `minSdk` is 29. The version name is 1.0.0.
+JDK 21, Android SDK 37. `minSdk` is 29. The version name is 1.0.0-rc1. <!-- x-release-please-version -->
 
 ```sh
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
