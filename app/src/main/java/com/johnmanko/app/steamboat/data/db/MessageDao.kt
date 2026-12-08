@@ -14,7 +14,7 @@ interface MessageDao {
     @Query(
         """
         SELECT * FROM messages
-        WHERE conversationId = :conversationId
+        WHERE conversationId = :conversationId AND reactionOf IS NULL
         ORDER BY sentAt DESC, id DESC
         """,
     )
@@ -23,7 +23,7 @@ interface MessageDao {
     @Query(
         """
         SELECT * FROM messages
-        WHERE conversationId = :conversationId AND pinnedAt > 0
+        WHERE conversationId = :conversationId AND pinnedAt > 0 AND reactionOf IS NULL
         ORDER BY pinnedAt DESC
         """,
     )
@@ -48,8 +48,11 @@ interface MessageDao {
                messages.pinNote AS note
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
-        WHERE messages.body LIKE '%' || :query || '%' ESCAPE '\'
-           OR messages.pinNote LIKE '%' || :query || '%' ESCAPE '\'
+        WHERE messages.reactionOf IS NULL
+          AND (
+            messages.body LIKE '%' || :query || '%' ESCAPE '\'
+            OR messages.pinNote LIKE '%' || :query || '%' ESCAPE '\'
+          )
         ORDER BY messages.sentAt DESC, messages.id DESC
         """,
     )
@@ -71,7 +74,8 @@ interface MessageDao {
                messages.pinNote AS note
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
-        WHERE (
+        WHERE messages.reactionOf IS NULL
+          AND (
             :query = ''
             OR messages.body LIKE '%' || :query || '%' ESCAPE '\'
             OR messages.pinNote LIKE '%' || :query || '%' ESCAPE '\'
@@ -108,12 +112,55 @@ interface MessageDao {
     @Query(
         """
         SELECT * FROM messages
-        WHERE conversationId = :conversationId
+        WHERE conversationId = :conversationId AND reactionOf IS NULL
         ORDER BY sentAt DESC, id DESC
         LIMIT :limit
         """,
     )
     suspend fun latest(conversationId: Long, limit: Int): List<MessageEntity>
+
+    @Query(
+        """
+        SELECT * FROM messages
+        WHERE reactionOf IS NULL
+          AND (
+            body LIKE 'Loved "%' OR body LIKE 'Loved “%'
+            OR body LIKE 'Liked "%' OR body LIKE 'Liked “%'
+            OR body LIKE 'Disliked "%' OR body LIKE 'Disliked “%'
+            OR body LIKE 'Laughed at "%' OR body LIKE 'Laughed at “%'
+            OR body LIKE 'Emphasized "%' OR body LIKE 'Emphasized “%'
+            OR body LIKE 'Questioned "%' OR body LIKE 'Questioned “%'
+            OR body LIKE 'Removed %'
+            OR body LIKE 'Reacted %'
+            OR body LIKE '% to "%' OR body LIKE '% to “%'
+          )
+        ORDER BY sentAt ASC, id ASC
+        """,
+    )
+    suspend fun looseReactions(): List<MessageEntity>
+
+    @Query("UPDATE messages SET reactionOf = :targetId, seen = :seen WHERE id = :id")
+    suspend fun hideAsReaction(id: Long, targetId: Long, seen: Boolean)
+
+    @Query(
+        """
+        SELECT reaction.id FROM messages AS reaction
+        INNER JOIN messages AS target ON target.id = reaction.reactionOf
+        WHERE target.conversationId = :conversationId AND reaction.seen = 0
+        """,
+    )
+    suspend fun unseenReactionIds(conversationId: Long): List<Long>
+
+    @Query("UPDATE messages SET seen = 1 WHERE id IN (:ids)")
+    suspend fun markSeenByIds(ids: List<Long>)
+
+    @Query(
+        """
+        SELECT * FROM messages
+        WHERE conversationId = :conversationId AND reactionOf IS NULL
+        """,
+    )
+    suspend fun visible(conversationId: Long): List<MessageEntity>
 
     @Insert
     suspend fun insert(message: MessageEntity): Long

@@ -149,6 +149,15 @@
     <string name="back">Back</string>
     <string name="more">More</string>
     <string name="forward">Forward</string>
+    <string name="reactions">Reactions</string>
+    <string name="reaction_by">%1$s %2$s</string>
+    <string name="reaction_love">Love</string>
+    <string name="reaction_like">Like</string>
+    <string name="reaction_dislike">Dislike</string>
+    <string name="reaction_laugh">Laugh</string>
+    <string name="reaction_emphasize">Emphasize</string>
+    <string name="reaction_question">Question</string>
+    <string name="reaction_more">More reactions</string>
     <string name="copy">Copy</string>
     <string name="copy_message">Copy message</string>
     <string name="copy_message_failed">Could not copy the message</string>

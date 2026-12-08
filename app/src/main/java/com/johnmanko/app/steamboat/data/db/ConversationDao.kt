@@ -99,6 +99,13 @@ interface ConversationDao {
             WHERE messages.conversationId = conversations.id
               AND messages.outgoing = 0
               AND messages.seen = 0
+              AND messages.reactionOf IS NULL
+        ) + (
+            SELECT COUNT(*) FROM messages AS reaction
+            INNER JOIN messages AS target ON target.id = reaction.reactionOf
+            WHERE target.conversationId = conversations.id
+              AND reaction.outgoing = 0
+              AND reaction.seen = 0
         )
         WHERE id = :id
         """,
@@ -113,6 +120,13 @@ interface ConversationDao {
             WHERE messages.conversationId = conversations.id
               AND messages.outgoing = 0
               AND messages.seen = 0
+              AND messages.reactionOf IS NULL
+        ) + (
+            SELECT COUNT(*) FROM messages AS reaction
+            INNER JOIN messages AS target ON target.id = reaction.reactionOf
+            WHERE target.conversationId = conversations.id
+              AND reaction.outgoing = 0
+              AND reaction.seen = 0
         )
         """,
     )

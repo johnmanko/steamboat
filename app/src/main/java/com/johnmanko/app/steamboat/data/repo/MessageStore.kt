@@ -7,12 +7,17 @@ import com.johnmanko.app.steamboat.data.db.ConversationEntity
 import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
 import com.johnmanko.app.steamboat.data.db.DeletedMessageEntity
 import com.johnmanko.app.steamboat.data.db.MessageEntity
+import com.johnmanko.app.steamboat.data.db.MessageReactionEntity
 import com.johnmanko.app.steamboat.data.db.SteamboatDatabase
 import com.johnmanko.app.steamboat.domain.GroupPerson
 import com.johnmanko.app.steamboat.domain.Groups
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
+import com.johnmanko.app.steamboat.domain.ReactionAction
+import com.johnmanko.app.steamboat.domain.ReactionCandidate
+import com.johnmanko.app.steamboat.domain.SmsReactions
 import com.johnmanko.app.steamboat.domain.updatedPinState
+import com.johnmanko.app.steamboat.notify.ActiveConversation
 
 data class ImportedSms(
     val providerKey: String,
@@ -35,6 +40,7 @@ class MessageStore(private val database: SteamboatDatabase) {
     private val conversations get() = database.conversations()
     private val members get() = database.members()
     private val messages get() = database.messages()
+    private val reactions get() = database.reactions()
     private val deletedMessages get() = database.deletedMessages()
 
     fun observeConversation(id: Long) = conversations.observe(id)
@@ -60,6 +66,8 @@ class MessageStore(private val database: SteamboatDatabase) {
     fun messagePaging(conversationId: Long) = messages.paging(conversationId)
 
     fun observePinned(conversationId: Long) = messages.observePinned(conversationId)
+
+    fun observeReactions(conversationId: Long) = reactions.observe(conversationId)
 
     suspend fun setMessagePinned(messageId: Long, pinned: Boolean, note: String? = null) {
         val existing = messages.get(messageId) ?: return
@@ -164,6 +172,8 @@ class MessageStore(private val database: SteamboatDatabase) {
     suspend fun markRead(conversationId: Long) {
         database.withWriteTransaction {
             messages.markSeen(conversationId)
+            val reactions = messages.unseenReactionIds(conversationId)
+            if (reactions.isNotEmpty()) messages.markSeenByIds(reactions)
             conversations.clearUnread(conversationId)
         }
     }
@@ -396,12 +406,157 @@ class MessageStore(private val database: SteamboatDatabase) {
                         providerKey = row.providerKey,
                         mediaPath = row.mediaPath,
                         mediaMime = row.mediaMime,
+                        senderMatchKey = if (row.outgoing) null else PhoneNumbers.matchKey(row.address),
                     ),
                 )
                 conversations.updateSnippetIfNewer(conversation.id, row.body, row.sentAt)
             }
+            attachLooseReactions()
         }
     }
+
+    /** Turns reaction texts already in the database into emoji on the quoted message. */
+    suspend fun attachOutstandingReactions() {
+        database.withWriteTransaction {
+            attachLooseReactions()
+        }
+    }
+
+    /**
+     * Stores an outgoing tapback without listing it as a message. The text stays
+     * in the database so it can be written to the phone's SMS store.
+     */
+    suspend fun addHiddenReaction(conversationId: Long, body: String, sentAt: Long, targetId: Long): Long =
+        messages.insert(
+            MessageEntity(
+                conversationId = conversationId,
+                body = body,
+                sentAt = sentAt,
+                outgoing = true,
+                status = MessageStatus.SENDING,
+                seen = true,
+                providerKey = null,
+                reactionOf = targetId,
+            ),
+        )
+
+    suspend fun reactionFrom(messageId: Long, senderKey: String): MessageReactionEntity? =
+        reactions.find(messageId, senderKey)
+
+    suspend fun clearReaction(messageId: Long, senderKey: String, emoji: String) {
+        reactions.remove(messageId, senderKey, emoji)
+    }
+
+    suspend fun saveReaction(messageId: Long, senderKey: String, emoji: String, sourceProviderKey: String, createdAt: Long) {
+        reactions.upsert(
+            MessageReactionEntity(
+                messageId = messageId,
+                senderKey = senderKey,
+                emoji = emoji,
+                sourceProviderKey = sourceProviderKey,
+                createdAt = createdAt,
+            ),
+        )
+    }
+
+    suspend fun revertOutgoingReaction(messageId: Long) {
+        val message = messages.get(messageId) ?: return
+        val targetId = message.reactionOf ?: return
+        val parsed = SmsReactions.parse(message.body) ?: return
+        val source = SmsReactions.outgoingKey(messageId)
+        if (parsed.action == ReactionAction.ADD) {
+            reactions.removeBySource(source)
+        } else {
+            saveReaction(targetId, SmsReactions.SELF, parsed.emoji, source, message.sentAt)
+        }
+    }
+
+    private suspend fun attachLooseReactions() {
+        val loose = messages.looseReactions()
+        if (loose.isEmpty()) return
+        val restoreSnippet = mutableSetOf<Long>()
+        for ((conversationId, pending) in loose.groupBy { it.conversationId }) {
+            val conversation = conversations.get(conversationId) ?: continue
+            val visible = messages.visible(conversationId).toMutableList()
+            for (message in pending.sortedBy { it.sentAt }) {
+                val parsed = SmsReactions.parse(message.body) ?: continue
+                val located = locateReaction(message, conversation, parsed.quote, visible) ?: continue
+                val sender = senderKey(message, conversation)
+                if (sender.isEmpty()) continue
+                val providerKey = message.providerKey ?: "message:${message.id}"
+                when (parsed.action) {
+                    ReactionAction.ADD -> reactions.upsert(
+                        MessageReactionEntity(
+                            messageId = located.targetId,
+                            senderKey = sender,
+                            emoji = parsed.emoji,
+                            sourceProviderKey = providerKey,
+                            createdAt = message.sentAt,
+                        ),
+                    )
+                    ReactionAction.REMOVE -> reactions.remove(located.targetId, sender, parsed.emoji)
+                }
+                val seen = message.outgoing || ActiveConversation.id.value == located.conversationId
+                messages.hideAsReaction(message.id, located.targetId, seen)
+                visible.removeAll { it.id == message.id }
+                if (!message.outgoing) {
+                    conversations.updateSnippetIfNewer(located.conversationId, parsed.emoji, message.sentAt)
+                    conversations.refreshUnread(located.conversationId)
+                }
+                if (located.conversationId != conversationId) restoreSnippet += conversationId
+            }
+        }
+        for (conversationId in restoreSnippet) {
+            val latest = messages.latest(conversationId, limit = 1).firstOrNull()
+            if (latest != null) {
+                conversations.replaceSnippet(conversationId, latest.listSnippet(), latest.sentAt)
+            } else {
+                conversations.replaceSnippet(conversationId, "", 0)
+            }
+            conversations.refreshUnread(conversationId)
+        }
+    }
+
+    private suspend fun locateReaction(
+        message: MessageEntity,
+        conversation: ConversationEntity,
+        quote: String,
+        visibleHere: List<MessageEntity>,
+    ): LocatedReaction? {
+        val local = SmsReactions.matchingMessage(candidates(visibleHere, message), quote)
+        if (local != null) return LocatedReaction(local.id, conversation.id)
+        val sender = senderKey(message, conversation)
+        if (message.outgoing || sender.isEmpty()) return null
+        var best: ReactionCandidate? = null
+        var conversationId = 0L
+        for (id in members.conversationIds(sender)) {
+            if (id == conversation.id) continue
+            val match = SmsReactions.matchingMessage(candidates(messages.visible(id), message), quote) ?: continue
+            val current = best
+            if (current == null || match.sentAt > current.sentAt || (match.sentAt == current.sentAt && match.id > current.id)) {
+                best = match
+                conversationId = id
+            }
+        }
+        val found = best ?: return null
+        return LocatedReaction(found.id, conversationId)
+    }
+
+    private fun candidates(rows: List<MessageEntity>, reaction: MessageEntity): List<ReactionCandidate> =
+        rows.filter { other ->
+            other.id != reaction.id &&
+                (other.sentAt < reaction.sentAt || (other.sentAt == reaction.sentAt && other.id < reaction.id))
+        }.map { ReactionCandidate(it.id, it.body, it.sentAt) }
+
+    private fun senderKey(message: MessageEntity, conversation: ConversationEntity): String {
+        if (message.outgoing) return SmsReactions.SELF
+        message.senderMatchKey?.takeIf { it.isNotBlank() }?.let { return it }
+        val key = conversation.matchKey
+        if (key.startsWith("g:")) return ""
+        return key
+    }
+
+    private data class LocatedReaction(val targetId: Long, val conversationId: Long)
 
     private suspend fun ensureConversation(
         cache: MutableMap<String, ConversationEntity>,
