@@ -91,4 +91,17 @@ class SmsReactionsTest {
         val message = ReactionCandidate(4L, "Saved you the last one.", 30L)
         assertNull(SmsReactions.matchingMessage(listOf(message), "no such message"))
     }
+
+    @Test
+    fun aQuoteOnlyMatchesOneOfTheLastTwentyMessages() {
+        val older = (1..SmsReactions.MATCH_WINDOW + 1).map { index ->
+            ReactionCandidate(index.toLong(), if (index == 1) "See you at 5" else "Message $index", index.toLong())
+        }
+        assertNull(SmsReactions.matchingMessage(older, "See you at 5"))
+
+        val inside = (1..SmsReactions.MATCH_WINDOW).map { index ->
+            ReactionCandidate(index.toLong(), if (index == 1) "See you at 5" else "Message $index", index.toLong())
+        }
+        assertEquals(inside.first(), SmsReactions.matchingMessage(inside, "See you at 5"))
+    }
 }

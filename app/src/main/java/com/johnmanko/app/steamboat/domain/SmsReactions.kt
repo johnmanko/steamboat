@@ -23,6 +23,7 @@ data class ReactionCandidate(
  */
 object SmsReactions {
     const val SELF = "self"
+    const val MATCH_WINDOW = 20
     val picker = listOf("❤️", "👍", "👎", "😂", "‼️", "❓")
 
     fun outgoingKey(messageId: Long) = "outgoing:$messageId"
@@ -113,13 +114,17 @@ object SmsReactions {
     }
 
     /**
+     * Only the [MATCH_WINDOW] newest messages before the reaction are eligible.
      * Exact body first, then a quote Apple shortened with an ellipsis, then a
-     * quote that is only the start of the message. The most recent match wins.
+     * quote that is only the start of the message. The most recent of those wins.
      */
     fun matchingMessage(candidates: List<ReactionCandidate>, quote: String): ReactionCandidate? {
         val trimmed = quote.trim()
         if (trimmed.isEmpty()) return null
-        val eligible = candidates.filter { quoteFits(it.body, trimmed) }
+        val recent = candidates
+            .sortedWith(compareByDescending<ReactionCandidate> { it.sentAt }.thenByDescending { it.id })
+            .take(MATCH_WINDOW)
+        val eligible = recent.filter { quoteFits(it.body, trimmed) }
         return eligible.maxWithOrNull(
             compareBy<ReactionCandidate> { it.body == trimmed }
                 .thenBy { it.sentAt }
