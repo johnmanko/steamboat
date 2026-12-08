@@ -38,6 +38,7 @@ data class MessageEntity(
     val senderMatchKey: String? = null,
     val pinnedAt: Long = 0,
     val pinNote: String = "",
+    val reactionOf: Long? = null,
 ) {
     fun isPinned(): Boolean = pinnedAt > 0L
 

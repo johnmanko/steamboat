@@ -17,6 +17,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -38,7 +41,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -47,16 +54,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Quickreply
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -72,23 +83,34 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -97,8 +119,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
@@ -108,7 +135,11 @@ import androidx.paging.compose.itemKey
 import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
+import com.johnmanko.app.steamboat.data.db.ConversationEntity
 import com.johnmanko.app.steamboat.data.db.MessageEntity
+import com.johnmanko.app.steamboat.data.db.MessageReactionEntity
+import com.johnmanko.app.steamboat.domain.SmsReactions
+import androidx.emoji2.emojipicker.EmojiPickerView
 import com.johnmanko.app.steamboat.data.links.LinkPreviewStore
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewMode
 import com.johnmanko.app.steamboat.data.prefs.LinkTapAction
@@ -168,10 +199,13 @@ fun ThreadRoute(
     val threadAlert = alerts[conversationId]
     val messages = viewModel.messages.collectAsLazyPagingItems()
     val pinnedMessages by viewModel.pinnedMessages.collectAsStateWithLifecycle()
+    val reactions by viewModel.reactions.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var listHeight by remember { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
-    var forwardMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var reactionBar by remember { mutableStateOf<MessageEntity?>(null) }
+    val barAnchors = remember { mutableStateMapOf<Long, Rect>() }
+    var reactionDetail by remember { mutableStateOf<MessageEntity?>(null) }
     var pinComposer by remember { mutableStateOf<MessageEntity?>(null) }
     var noteMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var unpinMessage by remember { mutableStateOf<MessageEntity?>(null) }
@@ -452,9 +486,12 @@ fun ThreadRoute(
                             contentType = messages.itemContentType { "message" },
                         ) { index ->
                             val message = messages[index] ?: return@items
+                            val rows = reactions[message.id].orEmpty()
                             MessageBubble(
                                 message = message,
-                                onActions = { forwardMessage = message },
+                                reactions = rows.distinctBy { it.emoji }.map { it.emoji },
+                                onReactions = { if (rows.isNotEmpty()) reactionDetail = message },
+                                onActions = { reactionBar = message },
                                 senderName = senderName(message, members),
                                 highlighted = message.id == focusMessageId,
                                 linkPreviewMode = linkPreviewMode,
@@ -462,7 +499,11 @@ fun ThreadRoute(
                                 linkPreviews = linkPreviewStore,
                                 onOpenNote = { noteMessage = message },
                                 onOpenLinkPreviewSettings = onOpenLinkPreviewSettings,
-                                modifier = Modifier.padding(top = 8.dp),
+                                modifier = Modifier
+                                    .padding(top = 8.dp)
+                                    .onGloballyPositioned { coordinates ->
+                                        barAnchors[message.id] = coordinates.boundsInWindow()
+                                    },
                             )
                         }
                         if (messages.loadState.append is LoadState.Loading) {
@@ -598,70 +639,145 @@ fun ThreadRoute(
         )
     }
 
-    val pendingForward = forwardMessage
-    if (pendingForward != null) {
-        Dialog(onDismissRequest = { forwardMessage = null }) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface,
-            ) {
-                Column(Modifier.padding(8.dp)) {
-                    if (pendingForward.status == MessageStatus.FAILED) {
-                        TextButton(
-                            onClick = {
-                                val id = pendingForward.id
-                                forwardMessage = null
-                                viewModel.retry(id)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.retry)) }
+    val pendingReactions = reactionDetail
+    if (pendingReactions != null) {
+        val people = reactions[pendingReactions.id].orEmpty().sortedBy { it.createdAt }
+        AlertDialog(
+            onDismissRequest = { reactionDetail = null },
+            title = { Text(stringResource(R.string.reactions)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    people.forEach { reaction ->
+                        val name = if (reaction.senderKey == SmsReactions.SELF) {
+                            stringResource(R.string.you)
+                        } else {
+                            reactionName(reaction, members, conversation)
+                        }
+                        Text(text = stringResource(R.string.reaction_by, name, reaction.emoji))
                     }
-                    TextButton(
-                        onClick = {
-                            forwardMessage = null
-                            onForward(pendingForward.body, pendingForward.mediaParts())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { reactionDetail = null }) { Text(stringResource(R.string.ok)) }
+            },
+        )
+    }
+
+    val pendingBar = reactionBar
+    val anchor = pendingBar?.let { barAnchors[it.id] }
+    if (pendingBar != null && anchor != null) {
+        val mine = reactions[pendingBar.id].orEmpty()
+            .firstOrNull { it.senderKey == SmsReactions.SELF }
+            ?.emoji
+        val rows = reactions[pendingBar.id].orEmpty()
+        Dialog(
+            onDismissRequest = { reactionBar = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+            SideEffect { dialogWindow?.setDimAmount(0f) }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val maxWidth = constraints.maxWidth
+                val maxHeight = constraints.maxHeight
+                var barSize by remember { mutableStateOf(IntSize.Zero) }
+                var emojiKeyboard by remember { mutableStateOf(false) }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.28f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { reactionBar = null },
+                )
+                val density = LocalDensity.current
+                Box(
+                    Modifier
+                        .offset { IntOffset(anchor.left.toInt(), anchor.top.toInt()) }
+                        .width(with(density) { anchor.width.toDp() }),
+                ) {
+                    MessageBubble(
+                        message = pendingBar,
+                        reactions = rows.distinctBy { it.emoji }.map { it.emoji },
+                        senderName = senderName(pendingBar, members),
+                        linkPreviewMode = linkPreviewMode,
+                        linkTap = linkTap,
+                        linkPreviews = linkPreviewStore,
+                        onActions = {},
+                    )
+                }
+                MessageMenuBar(
+                    message = pendingBar,
+                    selectedEmoji = mine,
+                    modifier = Modifier
+                        .onSizeChanged { barSize = it }
+                        .offset {
+                            val left = (anchor.center.x - barSize.width / 2f)
+                                .toInt()
+                                .coerceIn(12, (maxWidth - barSize.width - 12).coerceAtLeast(12))
+                            val above = anchor.top - barSize.height - 12
+                            val top = if (above > 48) above.toInt() else (anchor.bottom + 12).toInt()
+                                .coerceAtMost((maxHeight - barSize.height - 12).coerceAtLeast(12))
+                            IntOffset(left, top)
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.forward)) }
-                    TextButton(
-                        onClick = {
-                            val pinned = pendingForward.isPinned()
-                            forwardMessage = null
-                            if (!pinned) {
-                                pinComposer = pendingForward
-                            } else if (pendingForward.hasPinNote()) {
-                                unpinMessage = pendingForward
-                            } else {
-                                viewModel.setMessagePinned(pendingForward.id, false)
-                            }
+                    onReact = { emoji ->
+                        val id = pendingBar.id
+                        reactionBar = null
+                        viewModel.react(id, emoji)
+                    },
+                    onMoreEmojis = { emojiKeyboard = true },
+                    onForward = {
+                        val body = pendingBar.body
+                        val media = pendingBar.mediaParts()
+                        reactionBar = null
+                        onForward(body, media)
+                    },
+                    onPin = {
+                        val message = pendingBar
+                        reactionBar = null
+                        when {
+                            !message.isPinned() -> pinComposer = message
+                            message.hasPinNote() -> unpinMessage = message
+                            else -> viewModel.setMessagePinned(message.id, false)
+                        }
+                    },
+                    onNote = {
+                        noteMessage = pendingBar
+                        reactionBar = null
+                    },
+                    onCopy = {
+                        val body = pendingBar.body
+                        val images = pendingBar.mediaParts().filter { !it.isVideo && !it.isAudio }
+                        val copied = copyMessage(context, body, images)
+                        reactionBar = null
+                        Toast.makeText(
+                            context,
+                            if (copied) R.string.copied else R.string.copy_message_failed,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onRetry = {
+                        val id = pendingBar.id
+                        reactionBar = null
+                        viewModel.retry(id)
+                    },
+                )
+                if (emojiKeyboard) {
+                    val onPicked = { emoji: String ->
+                        val id = pendingBar.id
+                        reactionBar = null
+                        viewModel.react(id, emoji)
+                    }
+                    AndroidView(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(320.dp),
+                        factory = { viewContext -> EmojiPickerView(viewContext) },
+                        update = { picker ->
+                            picker.setOnEmojiPickedListener { item -> onPicked(item.emoji) }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(if (pendingForward.isPinned()) R.string.unpin else R.string.pin)) }
-                    if (!pendingForward.hasPinNote()) {
-                        TextButton(
-                            onClick = {
-                                noteMessage = pendingForward
-                                forwardMessage = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.add_note)) }
-                    }
-                    val images = pendingForward.mediaParts().filter { !it.isVideo && !it.isAudio }
-                    if (pendingForward.body.isNotBlank() || images.isNotEmpty()) {
-                        TextButton(
-                            onClick = {
-                                val body = pendingForward.body
-                                val copied = copyMessage(context, body, images)
-                                forwardMessage = null
-                                Toast.makeText(
-                                    context,
-                                    if (copied) R.string.copied else R.string.copy_message_failed,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.copy_message)) }
-                    }
+                    )
                 }
             }
         }
@@ -892,6 +1008,136 @@ private fun PinnedMessageBar(
             )
         }
     }
+}
+
+@Composable
+private fun MessageMenuBar(
+    message: MessageEntity,
+    selectedEmoji: String?,
+    onReact: (String) -> Unit,
+    onForward: () -> Unit,
+    onPin: () -> Unit,
+    onNote: () -> Unit,
+    onCopy: () -> Unit,
+    onRetry: () -> Unit,
+    onMoreEmojis: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val images = message.mediaParts().filter { !it.isVideo && !it.isAudio }
+    val canCopy = message.body.isNotBlank() || images.isNotEmpty()
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 6.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (message.body.isNotBlank()) {
+                reactionChoices.forEach { (emoji, label) ->
+                    val description = stringResource(label)
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (selectedEmoji == emoji) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                } else {
+                                    Color.Transparent
+                                },
+                            )
+                            .semantics { contentDescription = description }
+                            .clickable { onReact(emoji) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = emoji, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                val more = stringResource(R.string.reaction_more)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .semantics { contentDescription = more }
+                        .clickable(onClick = onMoreEmojis),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "+", style = MaterialTheme.typography.titleMedium)
+                }
+                Box(
+                    Modifier
+                        .padding(horizontal = 4.dp)
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)),
+                )
+            }
+            if (message.status == MessageStatus.FAILED) {
+                MenuIcon(Icons.Filled.Refresh, stringResource(R.string.retry), onRetry)
+            }
+            MenuIcon(Icons.AutoMirrored.Filled.Forward, stringResource(R.string.forward), onForward)
+            MenuIcon(
+                Icons.Filled.PushPin,
+                stringResource(if (message.isPinned()) R.string.unpin else R.string.pin),
+                onPin,
+            )
+            MenuIcon(
+                Icons.AutoMirrored.Filled.StickyNote2,
+                stringResource(if (message.hasPinNote()) R.string.pin_note else R.string.add_note),
+                onNote,
+            )
+            if (canCopy) {
+                MenuIcon(Icons.Filled.ContentCopy, stringResource(R.string.copy_message), onCopy)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuIcon(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(50))
+            .semantics { contentDescription = label }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    }
+}
+
+private val reactionChoices = listOf(
+    "❤️" to R.string.reaction_love,
+    "👍" to R.string.reaction_like,
+    "👎" to R.string.reaction_dislike,
+    "😂" to R.string.reaction_laugh,
+    "‼️" to R.string.reaction_emphasize,
+    "❓" to R.string.reaction_question,
+)
+
+private fun reactionName(
+    reaction: MessageReactionEntity,
+    members: List<ConversationMemberEntity>,
+    conversation: ConversationEntity?,
+): String {
+    members.firstOrNull { it.matchKey == reaction.senderKey }?.title
+        ?.takeIf { it.isNotBlank() }
+        ?.let { return it }
+    val current = conversation
+    if (current != null && current.matchKey == reaction.senderKey) {
+        return current.title.ifBlank { current.address }
+    }
+    return reaction.senderKey
 }
 
 private fun senderName(

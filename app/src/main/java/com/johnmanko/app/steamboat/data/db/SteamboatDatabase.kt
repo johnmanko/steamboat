@@ -17,8 +17,9 @@ import kotlinx.coroutines.Dispatchers
         MessageEntity::class,
         DeletedMessageEntity::class,
         LinkPreviewEntity::class,
+        MessageReactionEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 abstract class SteamboatDatabase : RoomDatabase() {
@@ -33,6 +34,8 @@ abstract class SteamboatDatabase : RoomDatabase() {
     abstract fun deletedMessages(): DeletedMessageDao
 
     abstract fun linkPreviews(): LinkPreviewDao
+
+    abstract fun reactions(): MessageReactionDao
 
     companion object {
         fun create(context: Context): SteamboatDatabase {
@@ -57,8 +60,32 @@ abstract class SteamboatDatabase : RoomDatabase() {
                     MIGRATION_10_11,
                     MIGRATION_11_12,
                     MIGRATION_12_13,
+                    MIGRATION_13_14,
                 )
                 .build()
+        }
+
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.prepare("ALTER TABLE messages ADD COLUMN reactionOf INTEGER").use { it.step() }
+                connection.prepare(
+                    """
+                    CREATE TABLE IF NOT EXISTS `message_reactions` (
+                        `messageId` INTEGER NOT NULL,
+                        `senderKey` TEXT NOT NULL,
+                        `emoji` TEXT NOT NULL,
+                        `sourceProviderKey` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`messageId`, `senderKey`),
+                        FOREIGN KEY(`messageId`) REFERENCES `messages`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                ).use { it.step() }
+                connection.prepare(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_message_reactions_sourceProviderKey` ON `message_reactions` (`sourceProviderKey`)",
+                ).use { it.step() }
+            }
         }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {

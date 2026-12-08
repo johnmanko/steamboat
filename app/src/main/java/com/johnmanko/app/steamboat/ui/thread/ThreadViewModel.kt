@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.cachedIn
+import com.johnmanko.app.steamboat.data.db.MessageReactionEntity
 import com.johnmanko.app.steamboat.data.repo.MessagingRepository
 import com.johnmanko.app.steamboat.di.ComposerDraft
 import com.johnmanko.app.steamboat.di.OpenRequestBus
@@ -21,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -36,6 +38,13 @@ class ThreadViewModel(
     val messages = repository.messages(conversationId).cachedIn(viewModelScope)
     val pinnedMessages = repository.observePinnedMessages(conversationId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val reactions = repository.observeReactions(conversationId)
+        .map { rows -> rows.groupBy { it.messageId } }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyMap<Long, List<MessageReactionEntity>>(),
+        )
     var composer by mutableStateOf("")
         private set
     var attachments by mutableStateOf<List<PendingAttachment>>(emptyList())
@@ -253,6 +262,11 @@ class ThreadViewModel(
             if (body.isBlank() && media.isEmpty()) repository.clearDraft(conversationId)
             else repository.saveDraft(conversationId, body, media)
         }
+    }
+
+    fun react(messageId: Long, emoji: String) {
+        if (blockedAddresses.isNotEmpty()) return
+        viewModelScope.launch { repository.react(conversationId, messageId, emoji) }
     }
 
     fun retry(messageId: Long) {

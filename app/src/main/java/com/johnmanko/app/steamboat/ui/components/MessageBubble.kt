@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -70,6 +71,8 @@ private val IncomingShape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
 fun MessageBubble(
     message: MessageEntity,
     onActions: () -> Unit,
+    reactions: List<String> = emptyList(),
+    onReactions: () -> Unit = {},
     senderName: String? = null,
     highlighted: Boolean = false,
     linkPreviewMode: LinkPreviewMode = LinkPreviewMode.NEVER,
@@ -227,6 +230,23 @@ fun MessageBubble(
                         .align(Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (reactions.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onReactions)
+                                .padding(end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            reactions.distinct().forEach { emoji ->
+                                Text(
+                                    text = emoji,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.padding(end = 2.dp),
+                                )
+                            }
+                        }
+                    }
                     if (mark != null) {
                         Icon(
                             imageVector = Icons.Filled.PushPin,

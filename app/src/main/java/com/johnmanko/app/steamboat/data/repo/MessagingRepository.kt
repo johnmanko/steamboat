@@ -35,6 +35,8 @@ import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.PendingAttachment
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
+import com.johnmanko.app.steamboat.domain.ReactionAction
+import com.johnmanko.app.steamboat.domain.SmsReactions
 import com.johnmanko.app.steamboat.notify.ActiveConversation
 import com.johnmanko.app.steamboat.notify.NotificationCenter
 import java.io.File
@@ -152,10 +154,13 @@ class MessagingRepository(
                 }
                 store.importMessages(visible)
             }
+            store.attachOutstandingReactions()
             store.refreshAllUnread()
             store.relinkContacts()
         }
     }
+
+    fun observeReactions(conversationId: Long) = store.observeReactions(conversationId)
 
     suspend fun openConversation(contact: ContactEntity): Long = withContext(Dispatchers.IO) {
         store.openConversation(
@@ -394,6 +399,35 @@ class MessagingRepository(
         dispatch(messageId, destinations(conversation), body, media)
     }
 
+    /**
+     * Sends the tapback text the other app understands, and keeps that text out of
+     * the thread. Tapping the selected emoji again sends the removal phrase.
+     */
+    suspend fun react(conversationId: Long, messageId: Long, emoji: String) = withContext(Dispatchers.IO) {
+        val target = store.getMessage(messageId) ?: return@withContext
+        if (target.conversationId != conversationId || target.reactionOf != null) return@withContext
+        val current = store.reactionFrom(messageId, SmsReactions.SELF)
+        val action = if (current?.emoji == emoji) ReactionAction.REMOVE else ReactionAction.ADD
+        val body = SmsReactions.outgoingText(emoji, target.body, action) ?: return@withContext
+        val conversation = store.getConversation(conversationId) ?: return@withContext
+        val addresses = destinations(conversation)
+        if (addresses.isEmpty() || addresses.any { BlockedNumbers.isBlocked(context, it) }) return@withContext
+        val sentAt = System.currentTimeMillis()
+        val hiddenId = store.addHiddenReaction(conversationId, body, sentAt, messageId)
+        val source = SmsReactions.outgoingKey(hiddenId)
+        if (action == ReactionAction.ADD) {
+            store.saveReaction(messageId, SmsReactions.SELF, emoji, source, sentAt)
+        } else {
+            store.clearReaction(messageId, SmsReactions.SELF, emoji)
+        }
+        if (!hasPermission(Manifest.permission.SEND_SMS)) {
+            store.updateStatus(hiddenId, MessageStatus.FAILED)
+            store.revertOutgoingReaction(hiddenId)
+            return@withContext
+        }
+        dispatch(hiddenId, addresses, body, emptyList())
+    }
+
     suspend fun retry(messageId: Long) = withContext(Dispatchers.IO) {
         val message = store.getMessage(messageId) ?: return@withContext
         if (message.status != MessageStatus.FAILED) return@withContext
@@ -450,19 +484,26 @@ class MessagingRepository(
             }
         } catch (error: SecurityException) {
             Log.w(TAG, "Message send blocked", error)
-            store.updateStatus(messageId, MessageStatus.FAILED)
+            failSend(messageId)
         } catch (error: IllegalArgumentException) {
             Log.w(TAG, "Message send rejected", error)
-            store.updateStatus(messageId, MessageStatus.FAILED)
+            failSend(messageId)
         } catch (error: IOException) {
             Log.w(TAG, "Message send could not read the attachment", error)
-            store.updateStatus(messageId, MessageStatus.FAILED)
+            failSend(messageId)
         }
+    }
+
+    private suspend fun failSend(messageId: Long) {
+        val message = store.getMessage(messageId)
+        store.updateStatus(messageId, MessageStatus.FAILED)
+        if (message?.reactionOf != null) store.revertOutgoingReaction(messageId)
     }
 
     suspend fun markDelivery(messageId: Long, sent: Boolean) = withContext(Dispatchers.IO) {
         val message = store.getMessage(messageId) ?: return@withContext
         store.updateStatus(messageId, if (sent) MessageStatus.SENT else MessageStatus.FAILED)
+        if (!sent && message.reactionOf != null) store.revertOutgoingReaction(messageId)
         if (sent && message.providerKey == null) {
             val conversation = store.getConversation(message.conversationId) ?: return@withContext
             val grouped = store.memberAddresses(conversation.id).size > 1

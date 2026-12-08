@@ -14,6 +14,9 @@ interface ConversationMemberDao {
     @Query("SELECT * FROM conversation_members WHERE conversationId = :conversationId ORDER BY title")
     suspend fun list(conversationId: Long): List<ConversationMemberEntity>
 
+    @Query("SELECT conversationId FROM conversation_members WHERE matchKey = :matchKey")
+    suspend fun conversationIds(matchKey: String): List<Long>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(rows: List<ConversationMemberEntity>)
 
