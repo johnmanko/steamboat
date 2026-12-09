@@ -3,6 +3,7 @@ package com.johnmanko.app.steamboat.data.themes
 import android.content.Context
 import androidx.room3.withWriteTransaction
 import com.johnmanko.app.steamboat.data.prefs.ThemePreferences
+import com.johnmanko.app.steamboat.data.prefs.WatermarkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -16,6 +17,7 @@ class ThemeLibrary(
     private val context: Context,
     private val database: ThemeDatabase,
     private val preferences: ThemePreferences,
+    private val watermark: WatermarkPreferences,
 ) {
     private val themes = MutableStateFlow<List<InstalledTheme>>(emptyList())
     private val active = MutableStateFlow<ActiveTheme>(ActiveTheme.System)
@@ -44,6 +46,8 @@ class ThemeLibrary(
 
     suspend fun select(theme: InstalledTheme) {
         preferences.setTheme(theme.key)
+        val chosen = theme.watermarks.firstOrNull { it.default } ?: return
+        watermark.useThemeDefault(chosen.id)
     }
 
     suspend fun selectSystem() {
@@ -145,6 +149,7 @@ class ThemeLibrary(
         colors = colors.joinToString(" "),
         previewOutgoing = previewOutgoing,
         previewIncoming = previewIncoming,
+        watermarks = watermarks.storedWatermarks(),
         source = source.name,
         framework = bundle.framework,
     )

@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 
-private class AboutGraphic(
+internal class AboutGraphic(
     val width: Float,
     val height: Float,
     val path: Path,
@@ -25,10 +25,7 @@ private class AboutGraphic(
 fun AboutHeader(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val ink = MaterialTheme.colorScheme.onBackground
-    val graphic = remember {
-        context.assets.open("about_header.svg").bufferedReader().use { it.readText() }
-            .let(::parseAboutSvg)
-    }
+    val graphic = remember { loadAboutGraphic(context) }
     Canvas(
         modifier
             .fillMaxWidth()
@@ -52,6 +49,12 @@ fun AboutHeader(modifier: Modifier = Modifier) {
         )
     }
 }
+
+internal fun loadAboutGraphic(context: android.content.Context): AboutGraphic =
+    loadSvgGraphic(context, "about_header.svg")
+
+internal fun loadSvgGraphic(context: android.content.Context, asset: String): AboutGraphic =
+    context.assets.open(asset).bufferedReader().use { it.readText() }.let(::parseAboutSvg)
 
 private fun parseAboutSvg(svg: String): AboutGraphic {
     val box = Regex("""viewBox="[\d.]+ [\d.]+ ([\d.]+) ([\d.]+)"""").find(svg)

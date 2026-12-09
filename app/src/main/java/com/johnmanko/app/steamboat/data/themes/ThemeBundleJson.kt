@@ -15,6 +15,7 @@ internal object ThemeBundleJson {
                 colors = theme.colors("colors"),
                 previewOutgoing = theme.text("previewOutgoing"),
                 previewIncoming = theme.text("previewIncoming"),
+                watermarks = theme.watermarks(),
             )
         }
         require(themes.isNotEmpty()) { "Theme bundle has no themes" }
@@ -65,6 +66,45 @@ internal object ThemeBundleJson {
         return colors
     }
 
+    private fun Map<*, *>.watermarks(): List<ThemeWatermark> {
+        val value = this["watermarks"] ?: return emptyList()
+        if (value == JsonValues.Null) return emptyList()
+        val items = value as? List<*> ?: invalid("Theme bundle watermarks must be a list")
+        require(items.size <= MAX_WATERMARKS) { "Theme bundle watermarks lists more than $MAX_WATERMARKS images" }
+        val marks = items.map { item ->
+            val mark = item as? Map<*, *> ?: invalid("A watermark must be an object")
+            val name = mark.text("name")
+            require(!name.contains('\t') && !name.contains('\n')) { "Theme bundle watermark name is not a label" }
+            ThemeWatermark(
+                id = mark.token("id"),
+                name = name,
+                asset = mark.asset("asset"),
+                default = mark.bool("default"),
+            )
+        }
+        if (marks.isEmpty()) return marks
+        require(marks.count { it.default } == 1) { "Theme bundle watermarks need one default image" }
+        require(marks.map { it.id }.distinct().size == marks.size) { "Theme bundle watermarks repeat an id" }
+        return marks
+    }
+
+    private fun Map<*, *>.bool(key: String): Boolean {
+        val value = this[key] ?: invalid("Theme bundle is missing $key")
+        return value as? Boolean ?: invalid("Theme bundle $key must be true or false")
+    }
+
+    private fun Map<*, *>.token(key: String): String {
+        val text = text(key)
+        require(TOKEN.matches(text)) { "Theme bundle $key is not an id" }
+        return text
+    }
+
+    private fun Map<*, *>.asset(key: String): String {
+        val text = text(key)
+        require(ASSET.matches(text) && !text.contains("..")) { "Theme bundle $key is not an asset path" }
+        return text
+    }
+
     private fun Map<*, *>.array(key: String): List<*> {
         val value = this[key] ?: invalid("Theme bundle is missing $key")
         return value as? List<*> ?: invalid("Theme bundle $key must be a list")
@@ -73,7 +113,10 @@ internal object ThemeBundleJson {
     private fun invalid(message: String): Nothing = throw IllegalArgumentException(message)
 
     private val HEX = Regex("#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})")
+    private val TOKEN = Regex("[A-Za-z0-9._-]{1,64}")
+    private val ASSET = Regex("[A-Za-z0-9._/-]{1,128}")
     private const val COLOR_COUNT = 16
+    private const val MAX_WATERMARKS = 3
 }
 
 private object JsonValues {

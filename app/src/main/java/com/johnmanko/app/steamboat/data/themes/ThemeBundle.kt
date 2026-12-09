@@ -25,7 +25,28 @@ data class ThemeSpec(
     val colors: List<String>,
     val previewOutgoing: String,
     val previewIncoming: String,
+    val watermarks: List<ThemeWatermark> = emptyList(),
 )
+
+/** A picture a theme offers as a background watermark. At most three, with one default. */
+data class ThemeWatermark(
+    val id: String,
+    val name: String,
+    val asset: String,
+    val default: Boolean,
+)
+
+internal fun List<ThemeWatermark>.storedWatermarks(): String = joinToString("\n") { mark ->
+    listOf(mark.id, mark.name, mark.asset, if (mark.default) "1" else "0").joinToString("\t")
+}
+
+internal fun watermarksFromStored(stored: String): List<ThemeWatermark> =
+    stored.lineSequence().mapNotNull { line ->
+        if (line.isBlank()) return@mapNotNull null
+        val parts = line.split('\t')
+        if (parts.size != 4 || parts[0].isBlank() || parts[1].isBlank() || parts[2].isBlank()) return@mapNotNull null
+        ThemeWatermark(parts[0], parts[1], parts[2], parts[3] == "1")
+    }.toList()
 
 enum class ThemeSource {
     APP,

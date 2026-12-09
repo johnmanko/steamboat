@@ -11,6 +11,7 @@ data class InstalledTheme(
     val colors: List<String>,
     val previewOutgoing: String,
     val previewIncoming: String,
+    val watermarks: List<ThemeWatermark> = emptyList(),
     val source: String,
     val framework: Int,
 ) {
@@ -21,4 +22,9 @@ sealed interface ActiveTheme {
     data object System : ActiveTheme
 
     data class Palette(val theme: InstalledTheme) : ActiveTheme
+}
+
+fun ActiveTheme.watermarks(): List<ThemeWatermark> = when (this) {
+    ActiveTheme.System -> emptyList()
+    is ActiveTheme.Palette -> theme.watermarks
 }
