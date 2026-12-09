@@ -1,5 +1,7 @@
 package com.johnmanko.app.steamboat.ui.settings
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +40,8 @@ import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.db.MessageEntity
 import com.johnmanko.app.steamboat.data.prefs.MenuBarPreferences
 import com.johnmanko.app.steamboat.data.prefs.MenuBarSize
+import com.johnmanko.app.steamboat.data.prefs.WatermarkPreferences
+import com.johnmanko.app.steamboat.data.themes.ThemeLibrary
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.ui.components.MessageMenuBar
 import com.johnmanko.app.steamboat.ui.components.barHeight
@@ -50,6 +54,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun MenuBarRoute(
     preferences: MenuBarPreferences,
+    watermark: WatermarkPreferences,
+    themes: ThemeLibrary,
     onBack: () -> Unit,
 ) {
     val size by preferences.size.collectAsStateWithLifecycle(MenuBarSize.SMALL)
@@ -87,6 +93,7 @@ fun MenuBarRoute(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -154,6 +161,7 @@ fun MenuBarRoute(
                     SizeLabel(R.string.menu_bar_large, size == MenuBarSize.LARGE)
                 }
             }
+            WatermarkSection(watermark, themes)
         }
     }
 }

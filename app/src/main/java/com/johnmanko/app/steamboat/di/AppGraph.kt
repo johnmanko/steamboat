@@ -12,6 +12,7 @@ import com.johnmanko.app.steamboat.data.prefs.LocationPreferences
 import com.johnmanko.app.steamboat.data.prefs.NotificationPreferences
 import com.johnmanko.app.steamboat.data.prefs.QuickReplies
 import com.johnmanko.app.steamboat.data.prefs.ThemePreferences
+import com.johnmanko.app.steamboat.data.prefs.WatermarkPreferences
 import com.johnmanko.app.steamboat.data.themes.ThemeDatabase
 import com.johnmanko.app.steamboat.data.themes.ThemeLibrary
 import com.johnmanko.app.steamboat.data.repo.MessageStore
@@ -27,7 +28,13 @@ import com.johnmanko.app.steamboat.notify.NotificationCenter
 class AppGraph(context: Context) {
     private val appContext = context.applicationContext
     private val database = SteamboatDatabase.create(appContext)
-    val themes = ThemeLibrary(appContext, ThemeDatabase.create(appContext), ThemePreferences(appContext))
+    val watermark = WatermarkPreferences(appContext)
+    val themes = ThemeLibrary(
+        appContext,
+        ThemeDatabase.create(appContext),
+        ThemePreferences(appContext),
+        watermark,
+    )
     val quickReplies = QuickReplies(appContext)
     val location = LocationPreferences(appContext)
     val linkPreviews = LinkPreviewPreferences(appContext)

@@ -45,6 +45,7 @@ data class ThemeEntity(
     val colors: String,
     val previewOutgoing: String,
     val previewIncoming: String,
+    val watermarks: String,
     val source: String,
     val framework: Int,
 )
@@ -87,6 +88,7 @@ internal fun ThemeEntity.toInstalled(): InstalledTheme = InstalledTheme(
     colors = colors.split(' '),
     previewOutgoing = previewOutgoing,
     previewIncoming = previewIncoming,
+    watermarks = watermarksFromStored(watermarks),
     source = source,
     framework = framework,
 )

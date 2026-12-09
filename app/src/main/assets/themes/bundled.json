@@ -1,6 +1,6 @@
 {
   "id": "com.johnmanko.app.steamboat.themes.bundled",
-  "version": 1,
+  "version": 2,
   "framework": 1,
   "name": "Steamboat",
   "themes": [
@@ -842,7 +842,15 @@
         "#D2D4DB"
       ],
       "previewOutgoing": "Hello",
-      "previewIncoming": "Hi"
+      "previewIncoming": "Hi",
+      "watermarks": [
+        {
+          "id": "steamboat",
+          "name": "Steamboat",
+          "asset": "about_header.svg",
+          "default": true
+        }
+      ]
     },
     {
       "id": "SynthwaveEverything",

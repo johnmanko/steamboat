@@ -9,10 +9,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.johnmanko.app.steamboat.SteamboatApp
+import com.johnmanko.app.steamboat.data.prefs.WatermarkSettings
+import com.johnmanko.app.steamboat.data.themes.ResolvedWatermark
+import com.johnmanko.app.steamboat.data.themes.resolveWatermark
+import com.johnmanko.app.steamboat.data.themes.watermarks
+import com.johnmanko.app.steamboat.ui.components.WatermarkLayer
 import com.johnmanko.app.steamboat.ui.nav.SteamboatNavHost
 import com.johnmanko.app.steamboat.ui.theme.LocalThemeWash
 import com.johnmanko.app.steamboat.ui.theme.SteamboatTheme
@@ -27,12 +33,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themes = app.graph.themes
             val theme by themes.selection.collectAsStateWithLifecycle(themes.selection.value)
+            val watermark by app.graph.watermark.settings.collectAsStateWithLifecycle(WatermarkSettings())
             SteamboatTheme(theme = theme, systemDark = isSystemInDarkTheme()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(LocalThemeWash.current.brush()),
                 ) {
+                    val picture = resolveWatermark(watermark, theme.watermarks())
+                    if (watermark.enabled && picture != ResolvedWatermark.None) {
+                        WatermarkLayer(
+                            picture = picture,
+                            fit = watermark.fit,
+                            alpha = watermark.opacityFraction(),
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
                     SteamboatNavHost(app.graph)
                 }
             }

@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import com.johnmanko.app.steamboat.data.prefs.WatermarkSettings
 import org.junit.Test
 import java.io.File
 
@@ -13,7 +14,7 @@ class ThemeBundleTest {
     fun bundledAssetInstallsTheShippedPalettes() {
         val bundle = ThemeBundleJson.parse(bundledAsset())
         assertEquals(ThemeBundles.BUNDLED_ID, bundle.id)
-        assertEquals(1, bundle.version)
+        assertEquals(2, bundle.version)
         assertEquals(ThemeFramework.VERSION, bundle.framework)
         assertEquals("Steamboat", bundle.name)
         assertNull(bundle.signature)
@@ -29,6 +30,11 @@ class ThemeBundleTest {
         assertEquals(16, steamboat.colors.size)
         assertEquals("Hello", steamboat.previewOutgoing)
         assertEquals("Hi", steamboat.previewIncoming)
+        assertEquals(1, steamboat.watermarks.size)
+        assertEquals("steamboat", steamboat.watermarks.single().id)
+        assertEquals("about_header.svg", steamboat.watermarks.single().asset)
+        assertTrue(steamboat.watermarks.single().default)
+        assertTrue(bundle.themes.filter { it.id != "Steamboat" }.all { it.watermarks.isEmpty() })
         assertTrue(BundledThemeVerifier.verify(bundledAsset().encodeToByteArray(), bundle))
     }
 
@@ -49,6 +55,47 @@ class ThemeBundleTest {
         val json = pack(signature = "\"signature\": \"abc\",")
         val bundle = ThemeBundleJson.parse(json)
         assertFalse(BundledThemeVerifier.verify(json.encodeToByteArray(), bundle))
+    }
+
+    @Test
+    fun watermarksAllowOneToThreeWithASingleDefault() {
+        val one = ThemeBundleJson.parse(pack(watermarks = watermarkJson("harbor")))
+        assertEquals("harbor", one.themes.single().watermarks.single().id)
+        val three = ThemeBundleJson.parse(
+            pack(watermarks = watermarkJson("a", default = false) + "," + watermarkJson("b") + "," + watermarkJson("c", default = false)),
+        )
+        assertEquals(3, three.themes.single().watermarks.size)
+        assertEquals(listOf("b"), three.themes.single().watermarks.filter { it.default }.map { it.id })
+        assertThrows(IllegalArgumentException::class.java) {
+            ThemeBundleJson.parse(pack(watermarks = watermarkJson("a", default = false)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ThemeBundleJson.parse(
+                pack(
+                    watermarks = listOf("a", "b", "c", "d").joinToString(",") { watermarkJson(it, default = it == "a") },
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun aThemeWithoutPicturesResolvesToNothing() {
+        val settings = WatermarkSettings()
+        assertEquals(ResolvedWatermark.None, resolveWatermark(settings, emptyList()))
+        val themed = listOf(ThemeWatermark("steamboat", "Steamboat", "about_header.svg", default = true))
+        assertEquals(ResolvedWatermark.Asset("about_header.svg"), resolveWatermark(settings, themed))
+        assertEquals(
+            ResolvedWatermark.File("/tmp/mine.png"),
+            resolveWatermark(settings.copy(useCustom = true, customPath = "/tmp/mine.png"), themed),
+        )
+        assertEquals(
+            ResolvedWatermark.None,
+            resolveWatermark(settings.copy(themeImageId = "missing"), themed),
+        )
+        assertEquals(
+            ResolvedWatermark.None,
+            resolveWatermark(settings.copy(cleared = true), themed),
+        )
     }
 
     @Test
@@ -106,7 +153,11 @@ class ThemeBundleTest {
         return file.readText()
     }
 
-    private fun pack(signature: String = ""): String = """
+    private fun watermarkJson(id: String, default: Boolean = true): String = """
+        { "id": "$id", "name": "$id", "asset": "$id.svg", "default": $default }
+    """.trimIndent()
+
+    private fun pack(signature: String = "", watermarks: String = ""): String = """
         {
           "id": "com.johnmanko.app.steamboat.themes.bundled",
           "version": 1,
@@ -123,7 +174,7 @@ class ThemeBundleTest {
               "cursor": "#FF0BC4",
               "colors": ${sampleColors()},
               "previewOutgoing": "Hello",
-              "previewIncoming": "Hi"
+              "previewIncoming": "Hi"${if (watermarks.isEmpty()) "" else """, "watermarks": [$watermarks]"""}
             }
           ]
         }
