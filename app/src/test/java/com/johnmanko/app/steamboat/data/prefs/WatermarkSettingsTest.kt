@@ -13,7 +13,7 @@ class WatermarkSettingsTest {
         assertTrue(settings.enabled)
         assertEquals(5, settings.shownOpacity())
         assertEquals(0.05f, settings.opacityFraction())
-        assertEquals(WatermarkFit.FIT, settings.fit)
+        assertEquals(WatermarkFit.FIT_WIDTH, settings.fit)
         assertNull(settings.themeImageId)
         assertNull(settings.customPath)
         assertFalse(settings.useCustom)
@@ -28,10 +28,12 @@ class WatermarkSettingsTest {
     }
 
     @Test
-    fun unknownFitFallsBackToFit() {
-        assertEquals(WatermarkFit.FIT, WatermarkFit.fromStored(null))
-        assertEquals(WatermarkFit.FIT, WatermarkFit.fromStored("stretch"))
+    fun unknownFitFallsBackToFitWidth() {
+        assertEquals(WatermarkFit.FIT_WIDTH, WatermarkFit.fromStored(null))
+        assertEquals(WatermarkFit.FIT_WIDTH, WatermarkFit.fromStored("stretch"))
+        assertEquals(WatermarkFit.FIT_WIDTH, WatermarkFit.fromStored("FIT"))
         assertEquals(WatermarkFit.NONE, WatermarkFit.fromStored("NONE"))
+        assertEquals(WatermarkFit.FIT_HEIGHT, WatermarkFit.fromStored("FIT_HEIGHT"))
         assertEquals(WatermarkFit.FILL, WatermarkFit.fromStored("FILL"))
     }
 }

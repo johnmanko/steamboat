@@ -18,20 +18,26 @@ private val Context.watermarkStore by preferencesDataStore(name = "watermark")
 
 enum class WatermarkFit {
     NONE,
-    FIT,
+    FIT_WIDTH,
+    FIT_HEIGHT,
     FILL,
     ;
 
     companion object {
-        fun fromStored(value: String?): WatermarkFit =
-            entries.firstOrNull { it.name == value } ?: FIT
+        fun fromStored(value: String?): WatermarkFit = when (value) {
+            NONE.name -> NONE
+            FIT_HEIGHT.name -> FIT_HEIGHT
+            FILL.name -> FILL
+            FIT_WIDTH.name, "FIT" -> FIT_WIDTH
+            else -> FIT_WIDTH
+        }
     }
 }
 
 data class WatermarkSettings(
     val enabled: Boolean = true,
     val opacityPercent: Int = DEFAULT_OPACITY,
-    val fit: WatermarkFit = WatermarkFit.FIT,
+    val fit: WatermarkFit = WatermarkFit.FIT_WIDTH,
     /** Null uses the current theme's default picture, unless [cleared] is set. */
     val themeImageId: String? = null,
     val customPath: String? = null,

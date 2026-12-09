@@ -35,6 +35,7 @@ fun WatermarkLayer(
     alpha: Float,
     modifier: Modifier = Modifier,
     color: Color,
+    contain: Boolean = false,
 ) {
     val context = LocalContext.current
     val asset = (picture as? ResolvedWatermark.Asset)?.asset
@@ -65,14 +66,19 @@ fun WatermarkLayer(
         val bitmap = image
         val drawn = graphic
         when {
-            bitmap != null -> drawFittedImage(bitmap, fit, alpha)
-            drawn != null -> drawFittedGraphic(drawn, fit, color.copy(alpha = alpha))
+            bitmap != null -> drawFittedImage(bitmap, fit, alpha, contain)
+            drawn != null -> drawFittedGraphic(drawn, fit, color.copy(alpha = alpha), contain)
         }
     }
 }
 
-private fun DrawScope.drawFittedImage(image: ImageBitmap, fit: WatermarkFit, alpha: Float) {
-    val frame = fitted(image.width.toFloat(), image.height.toFloat(), size, fit)
+private fun DrawScope.drawFittedImage(
+    image: ImageBitmap,
+    fit: WatermarkFit,
+    alpha: Float,
+    contain: Boolean,
+) {
+    val frame = fitted(image.width.toFloat(), image.height.toFloat(), size, fit, contain)
     drawImage(
         image = image,
         dstOffset = IntOffset(frame.left.roundToInt(), frame.top.roundToInt()),
@@ -88,8 +94,9 @@ private fun DrawScope.drawFittedGraphic(
     graphic: com.johnmanko.app.steamboat.ui.settings.AboutGraphic,
     fit: WatermarkFit,
     color: Color,
+    contain: Boolean,
 ) {
-    val frame = fitted(graphic.width, graphic.height, size, fit)
+    val frame = fitted(graphic.width, graphic.height, size, fit, contain)
     val scaleX = frame.width / graphic.width
     val scaleY = frame.height / graphic.height
     translate(frame.left, frame.top) {
@@ -101,15 +108,29 @@ private fun DrawScope.drawFittedGraphic(
 
 private data class Frame(val left: Float, val top: Float, val width: Float, val height: Float)
 
-private fun fitted(srcWidth: Float, srcHeight: Float, dst: Size, fit: WatermarkFit): Frame {
+private fun fitted(
+    srcWidth: Float,
+    srcHeight: Float,
+    dst: Size,
+    fit: WatermarkFit,
+    contain: Boolean,
+): Frame {
     if (srcWidth <= 0f || srcHeight <= 0f) return Frame(0f, 0f, dst.width, dst.height)
-    val (width, height) = when (fit) {
-        WatermarkFit.NONE -> srcWidth to srcHeight
-        WatermarkFit.FIT -> {
+    val (width, height) = when {
+        contain -> {
             val scale = min(dst.width / srcWidth, dst.height / srcHeight)
             srcWidth * scale to srcHeight * scale
         }
-        WatermarkFit.FILL -> dst.width to dst.height
+        fit == WatermarkFit.NONE -> srcWidth to srcHeight
+        fit == WatermarkFit.FIT_WIDTH -> {
+            val scale = dst.width / srcWidth
+            dst.width to srcHeight * scale
+        }
+        fit == WatermarkFit.FIT_HEIGHT -> {
+            val scale = dst.height / srcHeight
+            srcWidth * scale to dst.height
+        }
+        else -> dst.width to dst.height
     }
     return Frame(
         left = (dst.width - width) / 2f,
@@ -141,4 +162,4 @@ private fun sampleSize(width: Int, height: Int): Int {
     return sample
 }
 
-private const val MAX_EDGE = 2048
+private const val MAX_EDGE = 4096
