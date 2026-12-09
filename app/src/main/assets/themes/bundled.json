@@ -1,6 +1,6 @@
 {
   "id": "com.johnmanko.app.steamboat.themes.bundled",
-  "version": 2,
+  "version": 3,
   "framework": 1,
   "name": "Steamboat",
   "themes": [
@@ -565,6 +565,54 @@
       "previewIncoming": "Hi"
     },
     {
+      "id": "HollyJolly",
+      "version": 1,
+      "name": "Holly Jolly",
+      "background": "#1A1214",
+      "foreground": "#F4E6C8",
+      "cursor": "#E23B3B",
+      "colors": [
+        "#2A181B",
+        "#E23B3B",
+        "#2F7A45",
+        "#E2B14A",
+        "#8C3A3A",
+        "#C45C74",
+        "#6E9A55",
+        "#F4E6C8",
+        "#3A2226",
+        "#FF5A4E",
+        "#3E9A58",
+        "#F0CC6A",
+        "#B85A52",
+        "#E08AA0",
+        "#8FBF6A",
+        "#FFF1D6"
+      ],
+      "previewOutgoing": "Merry Christmas",
+      "previewIncoming": "Holly jolly",
+      "watermarks": [
+        {
+          "id": "santa",
+          "name": "Santa",
+          "asset": "themes/backgrounds/holly-jolly-santa.jpg",
+          "default": true
+        },
+        {
+          "id": "holly",
+          "name": "Holly",
+          "asset": "themes/backgrounds/holly-jolly-holly.jpg",
+          "default": false
+        },
+        {
+          "id": "fireplace",
+          "name": "Fireplace",
+          "asset": "themes/backgrounds/holly-jolly-fireplace.jpg",
+          "default": false
+        }
+      ]
+    },
+    {
       "id": "Matrix",
       "version": 1,
       "name": "Matrix",
@@ -907,6 +955,54 @@
       ],
       "previewOutgoing": "Hello",
       "previewIncoming": "Hi"
+    },
+    {
+      "id": "WinterWonderland",
+      "version": 1,
+      "name": "Winter Wonderland",
+      "background": "#F4F8FC",
+      "foreground": "#1B3A32",
+      "cursor": "#C0392B",
+      "colors": [
+        "#F4F8FC",
+        "#C0392B",
+        "#1F7A46",
+        "#B9924A",
+        "#3E7199",
+        "#9A3D55",
+        "#4E8E86",
+        "#243246",
+        "#D9E3EE",
+        "#E04B4B",
+        "#2C9A5C",
+        "#E2C16A",
+        "#6AA3C6",
+        "#D16A84",
+        "#8ECFC4",
+        "#FFFFFF"
+      ],
+      "previewOutgoing": "Merry Christmas",
+      "previewIncoming": "Let it snow",
+      "watermarks": [
+        {
+          "id": "town",
+          "name": "Snowy town",
+          "asset": "themes/backgrounds/winter-wonderland-town.jpg",
+          "default": true
+        },
+        {
+          "id": "snowflakes",
+          "name": "Snowflakes",
+          "asset": "themes/backgrounds/winter-wonderland-snowflakes.jpg",
+          "default": false
+        },
+        {
+          "id": "truck",
+          "name": "Red truck",
+          "asset": "themes/backgrounds/winter-wonderland-truck.jpg",
+          "default": false
+        }
+      ]
     },
     {
       "id": "XcodeDark",
