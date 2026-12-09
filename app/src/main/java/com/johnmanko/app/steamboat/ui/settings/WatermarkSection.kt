@@ -1,5 +1,9 @@
 package com.johnmanko.app.steamboat.ui.settings
 
+import android.content.Context
+import android.os.Build
+import android.util.DisplayMetrics
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
@@ -45,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,6 +83,7 @@ internal fun WatermarkSection(preferences: WatermarkPreferences, themes: ThemeLi
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { preferences.setImage(uri) }
     }
+    val (screenWidth, screenHeight) = screenPixels(LocalContext.current)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.watermark_title),
@@ -144,6 +150,11 @@ internal fun WatermarkSection(preferences: WatermarkPreferences, themes: ThemeLi
                 }
             }
         }
+        Text(
+            text = stringResource(R.string.watermark_size, screenWidth, screenHeight),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         val labelColor = if (hasPicture) {
             MaterialTheme.colorScheme.onSurface
         } else {
@@ -219,7 +230,8 @@ private fun PictureTile(
     ) {
         WatermarkLayer(
             picture = picture,
-            fit = WatermarkFit.FIT,
+            fit = WatermarkFit.FIT_WIDTH,
+            contain = true,
             alpha = 1f,
             modifier = Modifier
                 .fillMaxSize()
@@ -324,6 +336,18 @@ private fun OpacitySlider(percent: Int, enabled: Boolean, onChange: (Int) -> Uni
     )
 }
 
+private fun screenPixels(context: Context): Pair<Int, Int> {
+    val manager = context.getSystemService(WindowManager::class.java)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val bounds = manager.maximumWindowMetrics.bounds
+        return bounds.width() to bounds.height()
+    }
+    val metrics = DisplayMetrics()
+    @Suppress("DEPRECATION")
+    manager.defaultDisplay.getRealMetrics(metrics)
+    return metrics.widthPixels to metrics.heightPixels
+}
+
 private fun selectedThemeId(settings: WatermarkSettings, marks: List<ThemeWatermark>): String? {
     if (settings.cleared || settings.useCustom) return null
     val id = settings.themeImageId
@@ -333,6 +357,7 @@ private fun selectedThemeId(settings: WatermarkSettings, marks: List<ThemeWaterm
 
 private fun WatermarkFit.label(): Int = when (this) {
     WatermarkFit.NONE -> R.string.watermark_no_resize
-    WatermarkFit.FIT -> R.string.watermark_fit
+    WatermarkFit.FIT_WIDTH -> R.string.watermark_fit_width
+    WatermarkFit.FIT_HEIGHT -> R.string.watermark_fit_height
     WatermarkFit.FILL -> R.string.watermark_fill
 }

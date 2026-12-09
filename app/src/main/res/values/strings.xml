@@ -169,6 +169,7 @@
     <string name="watermark_fit_label">Picture fit</string>
     <string name="watermark_yours">Your picture</string>
     <string name="watermark_add">Add a picture</string>
+    <string name="watermark_size">Select a picture of %1$d × %2$d pixels for optimal viewing.</string>
     <string name="watermark_enable">Show watermark</string>
     <string name="watermark_strength">Transparency</string>
     <string name="watermark_remove_title">Remove picture?</string>
@@ -176,7 +177,8 @@
     <string name="watermark_remove">Remove</string>
     <string name="watermark_strength_value">%1$d%%</string>
     <string name="watermark_no_resize">No resize</string>
-    <string name="watermark_fit">Fit</string>
+    <string name="watermark_fit_width">Fit width</string>
+    <string name="watermark_fit_height">Fit height</string>
     <string name="watermark_fill">Fill</string>
     <string name="copy">Copy</string>
     <string name="copy_message">Copy message</string>
