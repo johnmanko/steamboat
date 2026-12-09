@@ -14,11 +14,11 @@ class ThemeBundleTest {
     fun bundledAssetInstallsTheShippedPalettes() {
         val bundle = ThemeBundleJson.parse(bundledAsset())
         assertEquals(ThemeBundles.BUNDLED_ID, bundle.id)
-        assertEquals(2, bundle.version)
+        assertEquals(3, bundle.version)
         assertEquals(ThemeFramework.VERSION, bundle.framework)
         assertEquals("Steamboat", bundle.name)
         assertNull(bundle.signature)
-        assertEquals(36, bundle.themes.size)
+        assertEquals(38, bundle.themes.size)
         assertEquals(bundle.themes.map { it.id }.distinct().size, bundle.themes.size)
         val steamboat = bundle.themes.first { it.id == "Steamboat" }
         assertEquals("Steamboat", steamboat.name)
@@ -34,7 +34,17 @@ class ThemeBundleTest {
         assertEquals("steamboat", steamboat.watermarks.single().id)
         assertEquals("about_header.svg", steamboat.watermarks.single().asset)
         assertTrue(steamboat.watermarks.single().default)
-        assertTrue(bundle.themes.filter { it.id != "Steamboat" }.all { it.watermarks.isEmpty() })
+        val winter = bundle.themes.first { it.id == "WinterWonderland" }
+        val holly = bundle.themes.first { it.id == "HollyJolly" }
+        assertEquals(listOf("town", "snowflakes", "truck"), winter.watermarks.map { it.id })
+        assertEquals(listOf("santa", "holly", "fireplace"), holly.watermarks.map { it.id })
+        assertEquals(listOf("town"), winter.watermarks.filter { it.default }.map { it.id })
+        assertEquals(listOf("santa"), holly.watermarks.filter { it.default }.map { it.id })
+        assertTrue(
+            bundle.themes
+                .filter { it.id !in setOf("Steamboat", "WinterWonderland", "HollyJolly") }
+                .all { it.watermarks.isEmpty() },
+        )
         assertTrue(BundledThemeVerifier.verify(bundledAsset().encodeToByteArray(), bundle))
     }
 
