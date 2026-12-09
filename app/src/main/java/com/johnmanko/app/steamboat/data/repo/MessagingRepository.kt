@@ -408,7 +408,12 @@ class MessagingRepository(
         if (target.conversationId != conversationId || target.reactionOf != null) return@withContext
         val current = store.reactionFrom(messageId, SmsReactions.SELF)
         val action = if (current?.emoji == emoji) ReactionAction.REMOVE else ReactionAction.ADD
-        val body = SmsReactions.outgoingText(emoji, target.body, action) ?: return@withContext
+        val body = SmsReactions.outgoingText(
+            emoji,
+            target.body,
+            action,
+            SmsReactions.mediaNoun(target.body, target.mediaParts()),
+        ) ?: return@withContext
         val conversation = store.getConversation(conversationId) ?: return@withContext
         val addresses = destinations(conversation)
         if (addresses.isEmpty() || addresses.any { BlockedNumbers.isBlocked(context, it) }) return@withContext

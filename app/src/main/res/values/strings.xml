@@ -158,6 +158,12 @@
     <string name="reaction_emphasize">Emphasize</string>
     <string name="reaction_question">Question</string>
     <string name="reaction_more">More reactions</string>
+    <string name="display_options_title">Display options</string>
+    <string name="menu_bar_title">Reaction menu</string>
+    <string name="menu_bar_body">Choose the size of the menu that appears when you press and hold a message. Slide the sample sideways to see the rest of it.</string>
+    <string name="menu_bar_small">Small</string>
+    <string name="menu_bar_medium">Medium</string>
+    <string name="menu_bar_large">Large</string>
     <string name="copy">Copy</string>
     <string name="copy_message">Copy message</string>
     <string name="copy_message_failed">Could not copy the message</string>

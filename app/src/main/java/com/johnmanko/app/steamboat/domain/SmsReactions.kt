@@ -9,12 +9,14 @@ data class ParsedSmsReaction(
     val emoji: String,
     val quote: String,
     val action: ReactionAction,
+    val media: Boolean = false,
 )
 
 data class ReactionCandidate(
     val id: Long,
     val body: String,
     val sentAt: Long,
+    val mediaQuote: String? = null,
 )
 
 /**
@@ -27,11 +29,32 @@ object SmsReactions {
 
     fun outgoingKey(messageId: Long) = "outgoing:$messageId"
 
+    const val IMAGE = "an image"
+    const val MOVIE = "a movie"
+    const val AUDIO = "an audio message"
+
+    /**
+     * A message with no caption uses Apple's noun for that attachment:
+     * `Liked an image`, `Liked a movie`, or `Liked an audio message`.
+     * A mix of those kinds has no single noun.
+     */
+    fun mediaNoun(body: String, parts: List<PendingAttachment>): String? {
+        if (body.isNotBlank() || parts.isEmpty()) return null
+        return when {
+            parts.all { it.mime.startsWith("image/") } -> IMAGE
+            parts.all { it.isVideo } -> MOVIE
+            parts.all { it.isAudio } -> AUDIO
+            else -> null
+        }
+    }
+
     /**
      * The six tapbacks use the short iPhone phrases. Any other single emoji uses
-     * the iOS 18 wording, `Reacted 🔥 to "…"`.
+     * the iOS 18 wording, `Reacted 🔥 to "…"`. A media message with no caption
+     * uses `Liked an image`, `Liked a movie`, or `Liked an audio message`.
      */
-    fun outgoingText(emoji: String, body: String, action: ReactionAction): String? {
+    fun outgoingText(emoji: String, body: String, action: ReactionAction, media: String? = null): String? {
+        if (!media.isNullOrBlank()) return mediaText(emoji, media, action)
         val quote = body.replace(Regex("\\s+"), " ").trim()
         if (quote.isEmpty()) return null
         val shown = if (quote.length <= QUOTE_LIMIT) quote else quote.take(QUOTE_LIMIT - 1).trimEnd() + "…"
@@ -67,8 +90,13 @@ object SmsReactions {
     )
 
     private val quoted = """(?:"([\s\S]*)"|“([\s\S]*)”)"""
+    private val mediaNounGroup = "(" + listOf(AUDIO, MOVIE, IMAGE).joinToString("|") { Regex.escape(it) } + ")"
     private val additionPattern = phrasePattern(additions.map { it.first })
     private val removalPattern = phrasePattern(removals.map { it.first })
+    private val mediaAdditionPattern = mediaPattern(additions.map { it.first })
+    private val mediaRemovalPattern = mediaPattern(removals.map { it.first })
+    private val mediaExplicitPattern = Regex("""^(Reacted|Removed) (.+?) (?:to|from) $mediaNounGroup$""")
+    private val mediaBarePattern = Regex("""^(.+?) to $mediaNounGroup$""")
     private val explicitPattern = Regex(
         """^(Reacted|Removed) (.+?) (?:to|from) $quoted$""",
     )
@@ -109,16 +137,73 @@ object SmsReactions {
                 action = ReactionAction.ADD,
             )
         }
+        mediaAdditionPattern.matchEntire(text)?.let { match ->
+            return ParsedSmsReaction(
+                emoji = additions.first { it.first == match.groupValues[1] }.second,
+                quote = match.groupValues[2],
+                action = ReactionAction.ADD,
+                media = true,
+            )
+        }
+        mediaRemovalPattern.matchEntire(text)?.let { match ->
+            return ParsedSmsReaction(
+                emoji = removals.first { it.first == match.groupValues[1] }.second,
+                quote = match.groupValues[2],
+                action = ReactionAction.REMOVE,
+                media = true,
+            )
+        }
+        mediaExplicitPattern.matchEntire(text)?.let { match ->
+            val emoji = match.groupValues[2].trim()
+            if (!isEmoji(emoji)) return null
+            return ParsedSmsReaction(
+                emoji = emoji,
+                quote = match.groupValues[3],
+                action = if (match.groupValues[1] == "Removed") ReactionAction.REMOVE else ReactionAction.ADD,
+                media = true,
+            )
+        }
+        mediaBarePattern.matchEntire(text)?.let { match ->
+            val emoji = match.groupValues[1].trim()
+            if (!isEmoji(emoji)) return null
+            return ParsedSmsReaction(
+                emoji = emoji,
+                quote = match.groupValues[2],
+                action = ReactionAction.ADD,
+                media = true,
+            )
+        }
         return null
+    }
+
+    private fun mediaText(emoji: String, media: String, action: ReactionAction): String? {
+        val phrase = when (action) {
+            ReactionAction.ADD -> additions.firstOrNull { it.second == emoji }?.first
+            ReactionAction.REMOVE -> removals.firstOrNull { it.second == emoji }?.first
+        }
+        if (phrase != null) return "$phrase $media"
+        if (!isEmoji(emoji)) return null
+        val verb = if (action == ReactionAction.ADD) "Reacted" else "Removed"
+        val link = if (action == ReactionAction.ADD) "to" else "from"
+        return "$verb $emoji $link $media"
     }
 
     /**
      * Exact body first, then a quote Apple shortened with an ellipsis, then a
      * quote that is only the start of the message. The most recent match wins.
      */
-    fun matchingMessage(candidates: List<ReactionCandidate>, quote: String): ReactionCandidate? {
+    fun matchingMessage(
+        candidates: List<ReactionCandidate>,
+        quote: String,
+        media: Boolean = false,
+    ): ReactionCandidate? {
         val trimmed = quote.trim()
         if (trimmed.isEmpty()) return null
+        if (media) {
+            return candidates
+                .filter { it.mediaQuote == trimmed }
+                .maxWithOrNull(compareBy<ReactionCandidate> { it.sentAt }.thenBy { it.id })
+        }
         val eligible = candidates.filter { quoteFits(it.body, trimmed) }
         return eligible.maxWithOrNull(
             compareBy<ReactionCandidate> { it.body == trimmed }
@@ -134,9 +219,13 @@ object SmsReactions {
         return stem.isNotEmpty() && stem != quote && body.startsWith(stem)
     }
 
-    private fun phrasePattern(phrases: List<String>): Regex {
+    private fun phrasePattern(phrases: List<String>): Regex = tailPattern(phrases, quoted)
+
+    private fun mediaPattern(phrases: List<String>): Regex = tailPattern(phrases, mediaNounGroup)
+
+    private fun tailPattern(phrases: List<String>, tail: String): Regex {
         val alternatives = phrases.joinToString("|") { Regex.escape(it) }
-        return Regex("""^($alternatives) $quoted$""")
+        return Regex("""^($alternatives) $tail$""")
     }
 
     private fun quotedText(match: MatchResult, index: Int): String =

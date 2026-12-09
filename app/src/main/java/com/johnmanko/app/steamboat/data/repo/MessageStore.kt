@@ -12,6 +12,7 @@ import com.johnmanko.app.steamboat.data.db.SteamboatDatabase
 import com.johnmanko.app.steamboat.domain.GroupPerson
 import com.johnmanko.app.steamboat.domain.Groups
 import com.johnmanko.app.steamboat.domain.MessageStatus
+import com.johnmanko.app.steamboat.domain.ParsedSmsReaction
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
 import com.johnmanko.app.steamboat.domain.ReactionAction
 import com.johnmanko.app.steamboat.domain.ReactionCandidate
@@ -480,7 +481,7 @@ class MessageStore(private val database: SteamboatDatabase) {
             val visible = messages.visible(conversationId).toMutableList()
             for (message in pending.sortedBy { it.sentAt }) {
                 val parsed = SmsReactions.parse(message.body) ?: continue
-                val located = locateReaction(message, conversation, parsed.quote, visible) ?: continue
+                val located = locateReaction(message, conversation, parsed, visible) ?: continue
                 val sender = senderKey(message, conversation)
                 if (sender.isEmpty()) continue
                 val providerKey = message.providerKey ?: "message:${message.id}"
@@ -520,10 +521,10 @@ class MessageStore(private val database: SteamboatDatabase) {
     private suspend fun locateReaction(
         message: MessageEntity,
         conversation: ConversationEntity,
-        quote: String,
+        parsed: ParsedSmsReaction,
         visibleHere: List<MessageEntity>,
     ): LocatedReaction? {
-        val local = SmsReactions.matchingMessage(candidates(visibleHere, message), quote)
+        val local = SmsReactions.matchingMessage(candidates(visibleHere, message), parsed.quote, parsed.media)
         if (local != null) return LocatedReaction(local.id, conversation.id)
         val sender = senderKey(message, conversation)
         if (message.outgoing || sender.isEmpty()) return null
@@ -531,7 +532,7 @@ class MessageStore(private val database: SteamboatDatabase) {
         var conversationId = 0L
         for (id in members.conversationIds(sender)) {
             if (id == conversation.id) continue
-            val match = SmsReactions.matchingMessage(candidates(messages.visible(id), message), quote) ?: continue
+            val match = SmsReactions.matchingMessage(candidates(messages.visible(id), message), parsed.quote, parsed.media) ?: continue
             val current = best
             if (current == null || match.sentAt > current.sentAt || (match.sentAt == current.sentAt && match.id > current.id)) {
                 best = match
@@ -546,7 +547,14 @@ class MessageStore(private val database: SteamboatDatabase) {
         rows.filter { other ->
             other.id != reaction.id &&
                 (other.sentAt < reaction.sentAt || (other.sentAt == reaction.sentAt && other.id < reaction.id))
-        }.map { ReactionCandidate(it.id, it.body, it.sentAt) }
+        }.map {
+            ReactionCandidate(
+                id = it.id,
+                body = it.body,
+                sentAt = it.sentAt,
+                mediaQuote = SmsReactions.mediaNoun(it.body, it.mediaParts()),
+            )
+        }
 
     private fun senderKey(message: MessageEntity, conversation: ConversationEntity): String {
         if (message.outgoing) return SmsReactions.SELF
