@@ -21,6 +21,7 @@ import com.johnmanko.app.steamboat.domain.PendingAttachment
         Index(value = ["conversationId", "sentAt"]),
         Index(value = ["providerKey"], unique = true),
         Index(value = ["conversationId", "seen"]),
+        Index(value = ["reactionOf"]),
     ],
 )
 data class MessageEntity(

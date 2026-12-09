@@ -19,7 +19,7 @@ import kotlinx.coroutines.Dispatchers
         LinkPreviewEntity::class,
         MessageReactionEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 abstract class SteamboatDatabase : RoomDatabase() {
@@ -61,8 +61,17 @@ abstract class SteamboatDatabase : RoomDatabase() {
                     MIGRATION_11_12,
                     MIGRATION_12_13,
                     MIGRATION_13_14,
+                    MIGRATION_14_15,
                 )
                 .build()
+        }
+
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.prepare(
+                    "CREATE INDEX IF NOT EXISTS `index_messages_reactionOf` ON `messages` (`reactionOf`)",
+                ).use { it.step() }
+            }
         }
 
         private val MIGRATION_13_14 = object : Migration(13, 14) {
