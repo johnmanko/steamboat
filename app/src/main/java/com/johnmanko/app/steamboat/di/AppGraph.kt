@@ -7,6 +7,7 @@ import com.johnmanko.app.steamboat.data.links.LinkPreviewClient
 import com.johnmanko.app.steamboat.data.links.LinkPreviewStore
 import kotlinx.coroutines.flow.first
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewPreferences
+import com.johnmanko.app.steamboat.data.prefs.MenuBarPreferences
 import com.johnmanko.app.steamboat.data.prefs.LocationPreferences
 import com.johnmanko.app.steamboat.data.prefs.NotificationPreferences
 import com.johnmanko.app.steamboat.data.prefs.QuickReplies
@@ -36,6 +37,7 @@ class AppGraph(context: Context) {
         age = { linkPreviews.retention.first().ageOrNull() },
     )
     val notificationSettings = NotificationPreferences(appContext)
+    val menuBar = MenuBarPreferences(appContext)
     val navigator = OpenRequestBus()
     val notifications = NotificationCenter(appContext, notificationSettings)
     val repository: MessagingRepository

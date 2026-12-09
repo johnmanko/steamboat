@@ -25,6 +25,7 @@ import com.johnmanko.app.steamboat.ui.inbox.inboxViewModel
 import com.johnmanko.app.steamboat.ui.replies.QuickRepliesRoute
 import com.johnmanko.app.steamboat.ui.settings.AboutRoute
 import com.johnmanko.app.steamboat.ui.settings.LinkPreviewRoute
+import com.johnmanko.app.steamboat.ui.settings.MenuBarRoute
 import com.johnmanko.app.steamboat.ui.settings.LocationRoute
 import com.johnmanko.app.steamboat.ui.settings.NotificationSettingsRoute
 import com.johnmanko.app.steamboat.ui.settings.SettingsRoute
@@ -75,6 +76,7 @@ fun SteamboatNavHost(graph: AppGraph) {
                 onOpenQuickReplies = { nav.navigate("quick-replies") },
                 onOpenLocation = { nav.navigate("location") },
                 onOpenNotifications = { nav.navigate("notifications") },
+                onOpenMenuBar = { nav.navigate("display-options") },
                 onOpenThemes = { nav.navigate("themes") },
                 onOpenLinkPreviews = { nav.navigate("link-previews") },
                 onOpenAbout = { nav.navigate("about") },
@@ -82,6 +84,12 @@ fun SteamboatNavHost(graph: AppGraph) {
         }
         composable("about") {
             AboutRoute(onBack = { nav.popBackStack() })
+        }
+        composable("display-options") {
+            MenuBarRoute(
+                preferences = graph.menuBar,
+                onBack = { nav.popBackStack() },
+            )
         }
         composable("notifications") {
             NotificationSettingsRoute(
@@ -142,6 +150,7 @@ fun SteamboatNavHost(graph: AppGraph) {
                 linkPreviews = graph.linkPreviews,
                 linkPreviewStore = graph.linkPreviewStore,
                 notificationSettings = graph.notificationSettings,
+                menuBar = graph.menuBar,
                 notifications = graph.notifications,
                 onBack = { nav.popBackStack() },
                 onLinkContact = { conversationId -> nav.navigate("contacts/link/$conversationId") },

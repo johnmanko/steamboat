@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -42,6 +43,7 @@ fun SettingsRoute(
     onOpenQuickReplies: () -> Unit,
     onOpenLocation: () -> Unit,
     onOpenNotifications: () -> Unit,
+    onOpenMenuBar: () -> Unit,
     onOpenThemes: () -> Unit,
     onOpenLinkPreviews: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -104,6 +106,18 @@ fun SettingsRoute(
                         )
                     },
                     onClick = onOpenNotifications,
+                )
+            }
+            item {
+                SettingsRow(
+                    title = stringResource(R.string.display_options_title),
+                    icon = {
+                        Icon(
+                            Icons.Filled.Tune,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = onOpenMenuBar,
                 )
             }
             item {

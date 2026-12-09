@@ -41,7 +41,14 @@ class SmsReactionsTest {
             ParsedSmsReaction("👍", "See you at 5", ReactionAction.ADD),
             SmsReactions.parse("Liked “See you at 5”"),
         )
-        assertNull(SmsReactions.parse("Liked an image"))
+        assertEquals(
+            ParsedSmsReaction("👍", "an image", ReactionAction.ADD, media = true),
+            SmsReactions.parse("Liked an image"),
+        )
+        assertEquals(
+            ParsedSmsReaction("👍", "an image", ReactionAction.ADD),
+            SmsReactions.parse("Liked \"an image\""),
+        )
         assertNull(SmsReactions.parse("See you at 5"))
     }
 
@@ -69,6 +76,28 @@ class SmsReactionsTest {
             SmsReactions.outgoingText("❤️", "See you at 5", ReactionAction.REMOVE),
         )
         assertNull(SmsReactions.outgoingText("👍", "   ", ReactionAction.ADD))
+        assertEquals("Liked an image", SmsReactions.outgoingText("👍", "", ReactionAction.ADD, SmsReactions.IMAGE))
+        assertEquals("Loved a movie", SmsReactions.outgoingText("❤️", "", ReactionAction.ADD, SmsReactions.MOVIE))
+        assertEquals(
+            "Removed a like from an audio message",
+            SmsReactions.outgoingText("👍", "", ReactionAction.REMOVE, SmsReactions.AUDIO),
+        )
+        assertEquals(
+            ParsedSmsReaction("👍", "an image", ReactionAction.ADD, media = true),
+            SmsReactions.parse(SmsReactions.outgoingText("👍", "", ReactionAction.ADD, SmsReactions.IMAGE)!!),
+        )
+        assertEquals(
+            ParsedSmsReaction("😂", "a movie", ReactionAction.ADD, media = true),
+            SmsReactions.parse("Laughed at a movie"),
+        )
+        assertEquals(
+            ParsedSmsReaction("🔥", "an audio message", ReactionAction.ADD, media = true),
+            SmsReactions.parse("Reacted 🔥 to an audio message"),
+        )
+        assertEquals(
+            ParsedSmsReaction("👍", "a movie", ReactionAction.ADD, media = true),
+            SmsReactions.parse("👍 to a movie"),
+        )
         val custom = SmsReactions.outgoingText("🔥", "See you at 5", ReactionAction.ADD)
         assertEquals("Reacted 🔥 to \"See you at 5\"", custom)
         assertEquals(ParsedSmsReaction("🔥", "See you at 5", ReactionAction.ADD), SmsReactions.parse(custom!!))
@@ -84,6 +113,28 @@ class SmsReactionsTest {
         val body = "a".repeat(140)
         val text = SmsReactions.outgoingText("😂", body, ReactionAction.ADD)
         assertEquals("Laughed at \"${"a".repeat(119)}…\"", text)
+    }
+
+    @Test
+    fun aCaptionlessAttachmentUsesApplesNoun() {
+        val photo = listOf(PendingAttachment("/tmp/a.jpg", "image/jpeg"))
+        val movie = listOf(PendingAttachment("/tmp/a.mp4", "video/mp4"))
+        val clip = listOf(PendingAttachment("/tmp/a.ogg", "audio/ogg"))
+        assertEquals(SmsReactions.IMAGE, SmsReactions.mediaNoun("", photo))
+        assertEquals(SmsReactions.MOVIE, SmsReactions.mediaNoun("", movie))
+        assertEquals(SmsReactions.AUDIO, SmsReactions.mediaNoun("", clip))
+        assertNull(SmsReactions.mediaNoun("caption", photo))
+        assertNull(SmsReactions.mediaNoun("", photo + movie))
+    }
+
+    @Test
+    fun anImageReactionMatchesThePictureNotTheWords() {
+        val words = ReactionCandidate(1L, "an image", 30L)
+        val picture = ReactionCandidate(2L, "", 10L, mediaQuote = SmsReactions.IMAGE)
+        val movie = ReactionCandidate(3L, "", 40L, mediaQuote = SmsReactions.MOVIE)
+        assertEquals(picture, SmsReactions.matchingMessage(listOf(words, picture, movie), SmsReactions.IMAGE, media = true))
+        assertEquals(movie, SmsReactions.matchingMessage(listOf(words, picture, movie), SmsReactions.MOVIE, media = true))
+        assertEquals(words, SmsReactions.matchingMessage(listOf(words, picture), SmsReactions.IMAGE))
     }
 
     @Test

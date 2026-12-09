@@ -124,15 +124,18 @@ interface MessageDao {
         SELECT * FROM messages
         WHERE reactionOf IS NULL
           AND (
-            body LIKE 'Loved "%' OR body LIKE 'Loved “%'
-            OR body LIKE 'Liked "%' OR body LIKE 'Liked “%'
-            OR body LIKE 'Disliked "%' OR body LIKE 'Disliked “%'
-            OR body LIKE 'Laughed at "%' OR body LIKE 'Laughed at “%'
-            OR body LIKE 'Emphasized "%' OR body LIKE 'Emphasized “%'
-            OR body LIKE 'Questioned "%' OR body LIKE 'Questioned “%'
+            body LIKE 'Loved %'
+            OR body LIKE 'Liked %'
+            OR body LIKE 'Disliked %'
+            OR body LIKE 'Laughed at %'
+            OR body LIKE 'Emphasized %'
+            OR body LIKE 'Questioned %'
             OR body LIKE 'Removed %'
             OR body LIKE 'Reacted %'
             OR body LIKE '% to "%' OR body LIKE '% to “%'
+            OR body LIKE '% to an image'
+            OR body LIKE '% to a movie'
+            OR body LIKE '% to an audio message'
           )
         ORDER BY sentAt ASC, id ASC
         """,
