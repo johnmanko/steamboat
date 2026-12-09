@@ -696,6 +696,7 @@ class MessagingRepository(
                         ),
                     ),
                 )
+                store.refreshUnread(conversationId)
             } else {
                 store.addMessage(
                     message = MessageEntity(
@@ -710,8 +711,6 @@ class MessagingRepository(
                     countUnread = true,
                 )
             }
-            store.refreshAllUnread()
-            store.relinkContacts()
             publishIncoming(conversationId)
         }
 

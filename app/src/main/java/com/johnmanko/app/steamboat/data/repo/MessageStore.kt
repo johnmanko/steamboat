@@ -187,6 +187,10 @@ class MessageStore(private val database: SteamboatDatabase) {
         messages.updateProviderKey(messageId, providerKey)
     }
 
+    suspend fun refreshUnread(conversationId: Long) {
+        conversations.refreshUnread(conversationId)
+    }
+
     suspend fun refreshAllUnread() {
         conversations.refreshAllUnread()
     }
@@ -476,12 +480,15 @@ class MessageStore(private val database: SteamboatDatabase) {
         val loose = messages.looseReactions()
         if (loose.isEmpty()) return
         val restoreSnippet = mutableSetOf<Long>()
+        val visibleByConversation = HashMap<Long, MutableList<MessageEntity>>()
+        suspend fun visibleOf(id: Long): MutableList<MessageEntity> =
+            visibleByConversation.getOrPut(id) { messages.visible(id).toMutableList() }
         for ((conversationId, pending) in loose.groupBy { it.conversationId }) {
             val conversation = conversations.get(conversationId) ?: continue
-            val visible = messages.visible(conversationId).toMutableList()
+            val visible = visibleOf(conversationId)
             for (message in pending.sortedBy { it.sentAt }) {
                 val parsed = SmsReactions.parse(message.body) ?: continue
-                val located = locateReaction(message, conversation, parsed, visible) ?: continue
+                val located = locateReaction(message, conversation, parsed, visible, ::visibleOf) ?: continue
                 val sender = senderKey(message, conversation)
                 if (sender.isEmpty()) continue
                 val providerKey = message.providerKey ?: "message:${message.id}"
@@ -523,6 +530,7 @@ class MessageStore(private val database: SteamboatDatabase) {
         conversation: ConversationEntity,
         parsed: ParsedSmsReaction,
         visibleHere: List<MessageEntity>,
+        visibleOf: suspend (Long) -> List<MessageEntity>,
     ): LocatedReaction? {
         val local = SmsReactions.matchingMessage(candidates(visibleHere, message), parsed.quote, parsed.media)
         if (local != null) return LocatedReaction(local.id, conversation.id)
@@ -532,7 +540,7 @@ class MessageStore(private val database: SteamboatDatabase) {
         var conversationId = 0L
         for (id in members.conversationIds(sender)) {
             if (id == conversation.id) continue
-            val match = SmsReactions.matchingMessage(candidates(messages.visible(id), message), parsed.quote, parsed.media) ?: continue
+            val match = SmsReactions.matchingMessage(candidates(visibleOf(id), message), parsed.quote, parsed.media) ?: continue
             val current = best
             if (current == null || match.sentAt > current.sentAt || (match.sentAt == current.sentAt && match.id > current.id)) {
                 best = match
