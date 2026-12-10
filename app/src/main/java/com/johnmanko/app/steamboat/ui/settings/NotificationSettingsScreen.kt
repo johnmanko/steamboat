@@ -3,6 +3,8 @@ package com.johnmanko.app.steamboat.ui.settings
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -10,47 +12,75 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.johnmanko.app.steamboat.R
+import com.johnmanko.app.steamboat.ui.components.Waveform
+import com.johnmanko.app.steamboat.ui.components.audioPeaks
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import com.johnmanko.app.steamboat.data.prefs.NotificationPreferences
 import com.johnmanko.app.steamboat.domain.AlertPolicy
 import com.johnmanko.app.steamboat.domain.AlertStyle
 import com.johnmanko.app.steamboat.notify.NotificationCenter
+import com.johnmanko.app.steamboat.ui.notify.alertStyleIcon
 import com.johnmanko.app.steamboat.ui.notify.formatMinute
+import com.johnmanko.app.steamboat.ui.theme.SectionHeader
 import com.johnmanko.app.steamboat.ui.theme.washContentColor
 import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
 import kotlinx.coroutines.launch
@@ -106,6 +136,7 @@ fun NotificationSettingsRoute(
             NotificationEditor(
                 policy = policy,
                 soundName = notificationSoundName(context, policy.soundUri),
+                soundUri = policy.soundUri,
                 onChange = ::update,
                 onPickSound = { soundPicker.launch(ringtoneIntent(context, policy.soundUri)) },
                 onPickTime = { start ->
@@ -193,6 +224,7 @@ fun ThreadNotificationDialog(
                     NotificationEditor(
                         policy = editing,
                         soundName = notificationSoundName(context, editing.soundUri),
+                        soundUri = editing.soundUri,
                         onChange = { save(it) },
                         onPickSound = { soundPicker.launch(ringtoneIntent(context, editing.soundUri)) },
                         onPickTime = { start ->
@@ -217,6 +249,7 @@ fun ThreadNotificationDialog(
 private fun NotificationEditor(
     policy: AlertPolicy,
     soundName: String,
+    soundUri: String?,
     onChange: (AlertPolicy) -> Unit,
     onPickSound: () -> Unit,
     onPickTime: (start: Boolean) -> Unit,
@@ -245,33 +278,37 @@ private fun NotificationEditor(
         Text(
             text = stringResource(R.string.notification_alert),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            style = MaterialTheme.typography.titleSmall,
+            style = SectionHeader,
             color = MaterialTheme.colorScheme.primary,
         )
-        AlertStyle.entries.forEach { style ->
-            AlertChoice(
-                label = stringResource(styleLabel(style)),
-                selected = policy.style == style,
-                onSelect = { onChange(policy.copy(style = style)) },
-            )
-        }
+        AlertStyleRow(
+            selected = policy.style,
+            onSelect = { onChange(policy.copy(style = it)) },
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onPickSound)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(R.string.notification_sound_choice),
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
-                text = soundName,
+                text = stringResource(R.string.notification_sound_current, soundName),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            NotificationSoundPlayer(uri = previewSound(LocalContext.current, soundUri))
+            Button(
+                onClick = onPickSound,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.notification_sound_choose))
+            }
         }
     }
 }
@@ -318,16 +355,156 @@ private fun TimeRow(label: String, value: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AlertChoice(label: String, selected: Boolean, onSelect: () -> Unit) {
+private fun AlertStyleRow(selected: AlertStyle, onSelect: (AlertStyle) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onSelect)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .height(IntrinsicSize.Max)
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onSelect)
-        Text(text = label, style = MaterialTheme.typography.bodyLarge)
+        AlertStyle.entries.forEach { style ->
+            if (style == AlertStyle.SOUND) {
+                VerticalDivider(
+                    modifier = Modifier.height(56.dp),
+                    thickness = 2.dp,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
+            AlertStyleTile(
+                style = style,
+                selected = selected == style,
+                onClick = { onSelect(style) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlertStyleTile(
+    style: AlertStyle,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier
+            .clip(shape)
+            .border(width = if (selected) 2.dp else 1.dp, color = border, shape = shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = alertStyleIcon(style),
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+            tint = tint,
+        )
+        Text(
+            text = stringResource(styleLabel(style)),
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = tint,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun NotificationSoundPlayer(uri: Uri, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var playing by remember(uri) { mutableStateOf(false) }
+    var prepared by remember(uri) { mutableStateOf(false) }
+    var progress by remember(uri) { mutableStateOf(0f) }
+    var peaks by remember(uri) { mutableStateOf(FloatArray(0)) }
+    val player = remember(uri) { MediaPlayer() }
+    DisposableEffect(uri) {
+        player.setOnCompletionListener {
+            runCatching { player.seekTo(0) }
+            progress = 0f
+            playing = false
+        }
+        onDispose { runCatching { player.release() } }
+    }
+    LaunchedEffect(playing) {
+        while (playing && isActive) {
+            val length = runCatching { player.duration }.getOrDefault(0)
+            val position = runCatching { player.currentPosition }.getOrDefault(0)
+            progress = if (length > 0) position.toFloat() / length else 0f
+            delay(32)
+        }
+    }
+    LaunchedEffect(uri) {
+        peaks = withContext(Dispatchers.IO) { audioPeaks(context, uri) }
+    }
+    val tint = MaterialTheme.colorScheme.primary
+    val play = {
+        runCatching {
+            if (!prepared) {
+                player.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                player.setDataSource(context, uri)
+                player.prepare()
+                prepared = true
+            }
+            player.start()
+            playing = true
+        }
+    }
+    val stop = {
+        runCatching {
+            if (prepared) {
+                if (player.isPlaying) player.pause()
+                player.seekTo(0)
+            }
+        }
+        progress = 0f
+        playing = false
+    }
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (playing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+            contentDescription = stringResource(if (playing) R.string.stop_audio else R.string.play_audio),
+            tint = tint,
+            modifier = Modifier
+                .size(36.dp)
+                .clickable { if (playing) stop() else play() },
+        )
+        Waveform(
+            peaks = peaks,
+            progress = progress,
+            color = tint,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp)
+                .height(40.dp),
+        )
     }
 }
 
@@ -357,6 +534,12 @@ private fun pickedRingtone(data: Intent?): String? {
     }
     if (uri == null || uri == Settings.System.DEFAULT_NOTIFICATION_URI) return null
     return uri.toString()
+}
+
+private fun previewSound(context: Context, uri: String?): Uri {
+    if (!uri.isNullOrBlank()) return Uri.parse(uri)
+    return RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_NOTIFICATION)
+        ?: Settings.System.DEFAULT_NOTIFICATION_URI
 }
 
 private fun notificationSoundName(context: Context, uri: String?): String {

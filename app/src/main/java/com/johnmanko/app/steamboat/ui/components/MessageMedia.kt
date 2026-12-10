@@ -1,5 +1,6 @@
 package com.johnmanko.app.steamboat.ui.components
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaCodec
@@ -292,7 +293,7 @@ private fun AudioClip(
 }
 
 @Composable
-private fun PlayLine(progress: Float, color: Color, modifier: Modifier = Modifier) {
+internal fun PlayLine(progress: Float, color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val radius = size.height / 2f
         drawRoundRect(color.copy(alpha = 0.28f), cornerRadius = CornerRadius(radius, radius))
@@ -306,7 +307,7 @@ private fun PlayLine(progress: Float, color: Color, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun Waveform(peaks: FloatArray, progress: Float, color: Color, modifier: Modifier = Modifier) {
+internal fun Waveform(peaks: FloatArray, progress: Float, color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val count = if (peaks.isEmpty()) 48 else peaks.size
         val gap = 3.dp.toPx()
@@ -327,12 +328,18 @@ private fun Waveform(peaks: FloatArray, progress: Float, color: Color, modifier:
     }
 }
 
-private fun audioPeaks(path: String, buckets: Int = 56): FloatArray {
+private fun audioPeaks(path: String, buckets: Int = 56): FloatArray =
+    audioPeaks(buckets) { it.setDataSource(path) }
+
+internal fun audioPeaks(context: Context, uri: Uri, buckets: Int = 56): FloatArray =
+    audioPeaks(buckets) { it.setDataSource(context, uri, null) }
+
+private fun audioPeaks(buckets: Int, open: (MediaExtractor) -> Unit): FloatArray {
     val quiet = FloatArray(buckets) { 0.2f }
     val extractor = MediaExtractor()
     var codec: MediaCodec? = null
     return try {
-        extractor.setDataSource(path)
+        open(extractor)
         val track = (0 until extractor.trackCount).firstOrNull { index ->
             extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
         } ?: return quiet

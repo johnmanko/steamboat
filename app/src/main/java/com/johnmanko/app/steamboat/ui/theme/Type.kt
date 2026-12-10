@@ -12,3 +12,6 @@ val SteamboatTypography = Typography(
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
     labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
 )
+
+/** Settings section title. Larger than a row label (16sp) and smaller than the page title (22sp). */
+val SectionHeader = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp)
