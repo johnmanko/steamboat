@@ -16,13 +16,15 @@ import com.johnmanko.app.steamboat.domain.AlertPolicy
 import com.johnmanko.app.steamboat.domain.AlertStyle
 import java.util.Calendar
 
-fun alertIcon(policy: AlertPolicy): ImageVector = when {
-    policy.silent -> Icons.Filled.NotificationsOff
-    policy.style == AlertStyle.SOUND -> Icons.AutoMirrored.Filled.VolumeUp
-    policy.style == AlertStyle.VIBRATE -> Icons.Filled.Vibration
-    policy.style == AlertStyle.BOTH -> Icons.Filled.NotificationsActive
-    else -> Icons.Filled.PhonelinkRing
+fun alertStyleIcon(style: AlertStyle): ImageVector = when (style) {
+    AlertStyle.SOUND -> Icons.AutoMirrored.Filled.VolumeUp
+    AlertStyle.VIBRATE -> Icons.Filled.Vibration
+    AlertStyle.BOTH -> Icons.Filled.NotificationsActive
+    AlertStyle.SYSTEM -> Icons.Filled.PhonelinkRing
 }
+
+fun alertIcon(policy: AlertPolicy): ImageVector =
+    if (policy.silent) Icons.Filled.NotificationsOff else alertStyleIcon(policy.style)
 
 @Composable
 fun alertClueLabel(policy: AlertPolicy): String {

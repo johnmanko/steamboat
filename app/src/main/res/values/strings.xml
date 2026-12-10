@@ -37,7 +37,7 @@
     <string name="reply">Reply</string>
     <string name="quick_replies">Quick replies</string>
     <string name="quick_replies_title">Quick replies</string>
-    <string name="quick_replies_body">The first two appear next to Reply on a new message. Each one is 15 characters or less. A typed reply can be up to 143 characters.</string>
+    <string name="quick_replies_body">The first two appear beside Reply on a new message. Each one is 15 characters or less.</string>
     <string name="quick_replies_empty">No quick replies. Notifications will only offer Reply.</string>
     <string name="quick_reply_add">Add quick reply</string>
     <string name="quick_reply_remove">Remove quick reply</string>
@@ -179,6 +179,10 @@
     <string name="watermark_fit_width">Fit width</string>
     <string name="watermark_fit_height">Fit height</string>
     <string name="watermark_fill">Fill</string>
+    <string name="watermark_fit_none_body">Keeps the picture at its own size, centered on the screen.</string>
+    <string name="watermark_fit_width_body">Matches the screen width. The top and bottom may be cut off.</string>
+    <string name="watermark_fit_height_body">Matches the screen height. The sides may be cut off.</string>
+    <string name="watermark_fill_body">Stretches the picture to cover the whole screen.</string>
     <string name="copy">Copy</string>
     <string name="copy_message">Copy message</string>
     <string name="copy_message_failed">Could not copy the message</string>
@@ -220,9 +224,11 @@
     <string name="notification_system">System</string>
     <string name="notification_sound">Sound</string>
     <string name="notification_vibrate">Vibrate</string>
-    <string name="notification_both">Sound and vibrate</string>
+    <string name="notification_both">Both</string>
     <string name="notification_sound_choice">Notification sound</string>
-    <string name="notification_sound_default">Default</string>
+    <string name="notification_sound_current">Current sound: %1$s</string>
+    <string name="notification_sound_default">System Default</string>
+    <string name="notification_sound_choose">Choose sound</string>
     <string name="notification_thread_custom">Custom for this conversation</string>
     <string name="notification_thread_following">This conversation uses the app notification settings.</string>
     <string name="notification_done">Done</string>
@@ -232,9 +238,9 @@
     <string name="links_social">Social Preview</string>
     <string name="link_tap_body">Choose what happens when you tap a link in a message.</string>
     <string name="link_tap">When a link is tapped</string>
-    <string name="link_tap_open">Open in browser</string>
-    <string name="link_tap_copy">Copy to clipboard</string>
-    <string name="link_tap_ask">Always ask</string>
+    <string name="link_tap_open">Open</string>
+    <string name="link_tap_copy">Copy</string>
+    <string name="link_tap_ask">Ask</string>
     <string name="link_previews_body">Choose when a link is fetched. A preview that is already saved stays on the message.</string>
     <string name="link_preview_ask">Ask</string>
     <string name="link_preview_always">Always</string>

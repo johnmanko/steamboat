@@ -45,6 +45,7 @@ import com.johnmanko.app.steamboat.data.themes.ThemeLibrary
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.ui.components.MessageMenuBar
 import com.johnmanko.app.steamboat.ui.components.barHeight
+import com.johnmanko.app.steamboat.ui.theme.SectionHeader
 import com.johnmanko.app.steamboat.ui.theme.washContentColor
 import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
 import kotlin.math.roundToInt
@@ -100,7 +101,7 @@ fun MenuBarRoute(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = stringResource(R.string.menu_bar_title),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = SectionHeader,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(

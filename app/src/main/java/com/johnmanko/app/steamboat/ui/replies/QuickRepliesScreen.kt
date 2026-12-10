@@ -1,5 +1,6 @@
 package com.johnmanko.app.steamboat.ui.replies
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,17 +9,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,17 +73,6 @@ fun QuickRepliesRoute(
                         )
                     }
                 },
-                actions = {
-                    val current = phrases
-                    if (current != null && current.size < QuickReplyRules.MAX_SAVED) {
-                        IconButton(onClick = { update(current + "") }) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.quick_reply_add),
-                            )
-                        }
-                    }
-                },
                 colors = washTopBarColors(),
             )
         },
@@ -101,29 +94,44 @@ fun QuickRepliesRoute(
                 )
             }
             itemsIndexed(current, key = { index, _ -> index }) { index, phrase ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = phrase,
-                        onValueChange = { value ->
-                            val clipped = value.replace('\n', ' ').take(QuickReplyRules.MAX_PHRASE)
-                            update(current.toMutableList().also { it[index] = clipped })
-                        },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.quick_reply_label, index + 1)) },
-                        supportingText = {
-                            Text("${phrase.trim().length}/${QuickReplyRules.MAX_PHRASE}")
-                        },
-                    )
-                    IconButton(onClick = {
-                        update(current.toMutableList().also { it.removeAt(index) })
-                    }) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.quick_reply_remove),
-                        )
-                    }
-                }
+                val shape = RoundedCornerShape(12.dp)
+                TextField(
+                    value = phrase,
+                    onValueChange = { value ->
+                        val clipped = value.replace('\n', ' ').take(QuickReplyRules.MAX_PHRASE)
+                        update(current.toMutableList().also { it[index] = clipped })
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outline, shape),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.quick_reply_label, index + 1)) },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "${phrase.trim().length}/${QuickReplyRules.MAX_PHRASE}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            IconButton(onClick = {
+                                update(current.toMutableList().also { it.removeAt(index) })
+                            }) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = stringResource(R.string.quick_reply_remove),
+                                )
+                            }
+                        }
+                    },
+                    shape = shape,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        cursorColor = MaterialTheme.colorScheme.primary,
+                    ),
+                )
             }
             if (current.isEmpty()) {
                 item {
@@ -132,8 +140,25 @@ fun QuickRepliesRoute(
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 24.dp),
+                            .padding(top = 12.dp),
                     )
+                }
+            }
+            if (current.size < QuickReplyRules.MAX_SAVED) {
+                item {
+                    Button(
+                        onClick = { update(current + "") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                        Text(stringResource(R.string.quick_reply_add))
+                    }
                 }
             }
         }

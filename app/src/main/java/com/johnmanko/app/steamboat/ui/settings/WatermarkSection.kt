@@ -15,24 +15,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -48,11 +45,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,6 +69,7 @@ import com.johnmanko.app.steamboat.data.themes.ThemeWatermark
 import com.johnmanko.app.steamboat.data.themes.resolveWatermark
 import com.johnmanko.app.steamboat.data.themes.watermarks
 import com.johnmanko.app.steamboat.ui.components.WatermarkLayer
+import com.johnmanko.app.steamboat.ui.theme.SectionHeader
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -87,7 +91,7 @@ internal fun WatermarkSection(preferences: WatermarkPreferences, themes: ThemeLi
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.watermark_title),
-            style = MaterialTheme.typography.titleSmall,
+            style = SectionHeader,
             color = MaterialTheme.colorScheme.primary,
         )
         Text(
@@ -177,13 +181,27 @@ internal fun WatermarkSection(preferences: WatermarkPreferences, themes: ThemeLi
             enabled = hasPicture,
             onChange = { percent -> scope.launch { preferences.setOpacity(percent) } },
         )
-        ChoiceDropdown(
-            label = stringResource(R.string.watermark_fit_label),
-            value = stringResource(settings.fit.label()),
-            options = WatermarkFit.entries.map { stringResource(it.label()) },
-            enabled = hasPicture,
-            onSelect = { index -> scope.launch { preferences.setFit(WatermarkFit.entries[index]) } },
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.watermark_fit_label),
+                style = MaterialTheme.typography.bodyLarge,
+                color = labelColor,
+            )
+            FitChoiceRow(
+                selected = settings.fit,
+                enabled = hasPicture,
+                onSelect = { fit -> scope.launch { preferences.setFit(fit) } },
+            )
+            Text(
+                text = stringResource(settings.fit.explanation()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (hasPicture) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    labelColor
+                },
+            )
+        }
     }
     if (confirmRemove) {
         AlertDialog(
@@ -259,48 +277,70 @@ private fun AddPictureTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChoiceDropdown(
-    label: String,
-    value: String,
-    options: List<String>,
+private fun FitChoiceRow(
+    selected: WatermarkFit,
     enabled: Boolean,
-    onSelect: (Int) -> Unit,
+    onSelect: (WatermarkFit) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(
-        expanded = expanded && enabled,
-        onExpandedChange = { if (enabled) expanded = it },
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max)
+            .alpha(if (enabled) 1f else 0.38f),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            enabled = enabled,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled) },
-            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-        )
-        ExposedDropdownMenu(
-            expanded = expanded && enabled,
-            onDismissRequest = { expanded = false },
-        ) {
-            options.forEachIndexed { index, choice ->
-                DropdownMenuItem(
-                    text = { Text(choice) },
-                    onClick = {
-                        expanded = false
-                        onSelect(index)
-                    },
-                )
-            }
+        WatermarkFit.entries.forEach { fit ->
+            FitChoiceTile(
+                fit = fit,
+                selected = selected == fit,
+                enabled = enabled,
+                onClick = { onSelect(fit) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
         }
+    }
+}
+
+@Composable
+private fun FitChoiceTile(
+    fit: WatermarkFit,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier
+            .clip(shape)
+            .border(width = if (selected) 2.dp else 1.dp, color = border, shape = shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            painter = painterResource(fit.icon()),
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+            tint = tint,
+        )
+        Text(
+            text = stringResource(fit.label()),
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = tint,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -360,4 +400,18 @@ private fun WatermarkFit.label(): Int = when (this) {
     WatermarkFit.FIT_WIDTH -> R.string.watermark_fit_width
     WatermarkFit.FIT_HEIGHT -> R.string.watermark_fit_height
     WatermarkFit.FILL -> R.string.watermark_fill
+}
+
+private fun WatermarkFit.explanation(): Int = when (this) {
+    WatermarkFit.NONE -> R.string.watermark_fit_none_body
+    WatermarkFit.FIT_WIDTH -> R.string.watermark_fit_width_body
+    WatermarkFit.FIT_HEIGHT -> R.string.watermark_fit_height_body
+    WatermarkFit.FILL -> R.string.watermark_fill_body
+}
+
+private fun WatermarkFit.icon(): Int = when (this) {
+    WatermarkFit.NONE -> R.drawable.ic_fit_none
+    WatermarkFit.FIT_WIDTH -> R.drawable.ic_fit_width
+    WatermarkFit.FIT_HEIGHT -> R.drawable.ic_fit_height
+    WatermarkFit.FILL -> R.drawable.ic_fit_fill
 }
