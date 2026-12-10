@@ -7,12 +7,16 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -525,15 +529,18 @@ fun ThreadRoute(
                     viewModel.clearFilesRejected()
                 }
             }
-            var chooserOpen by remember { mutableStateOf(false) }
+            var sourceOpen by remember { mutableStateOf(false) }
             val pickFiles = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
                 viewModel.attachFiles(uris)
             }
-            val photoAccess = rememberLauncherForActivityResult(RequestMultiplePermissions()) { grants ->
-                if (grants.values.any { it }) {
-                    chooserOpen = true
-                } else {
-                    Toast.makeText(context, R.string.photo_access_needed, Toast.LENGTH_LONG).show()
+            val pickGallery = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
+                if (uris.isNotEmpty()) viewModel.attach(uris)
+            }
+            val takePicture = rememberLauncherForActivityResult(TakePicture()) { saved ->
+                val file = takePendingCapture(context, saved)
+                if (file != null) {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                    viewModel.attach(listOf(uri))
                 }
             }
             Composer(
@@ -543,10 +550,7 @@ fun ThreadRoute(
                 phrases = phrases,
                 location = locationSettings,
                 onText = viewModel::onComposerChange,
-                onAttach = {
-                    if (canReadPhotos(context)) chooserOpen = true
-                    else photoAccess.launch(photoPermissions())
-                },
+                onAttach = { sourceOpen = true },
                 onAttachFile = { pickFiles.launch(MmsMedia.types) },
                 onPickReply = viewModel::useReply,
                 onRemoveAttachment = viewModel::removeAttachment,
@@ -577,14 +581,17 @@ fun ThreadRoute(
                     null
                 },
             )
-            if (chooserOpen) {
-                ImageChooser(
-                    usedBytes = viewModel.attachments.sumOf { java.io.File(it.path).length() },
-                    onDismiss = { chooserOpen = false },
-                    onAdd = { uris ->
-                        chooserOpen = false
-                        viewModel.attach(uris)
+            if (sourceOpen) {
+                PhotoSourceDialog(
+                    onGallery = {
+                        sourceOpen = false
+                        pickGallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
                     },
+                    onCamera = {
+                        sourceOpen = false
+                        openCamera(context, takePicture)
+                    },
+                    onDismiss = { sourceOpen = false },
                 )
             }
         }
@@ -1316,34 +1323,32 @@ private fun copyMessage(context: Context, body: String, images: List<PendingAtta
     return true
 }
 
-private fun canReadPhotos(context: Context): Boolean {
-    val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        listOf(
-            Manifest.permission.READ_MEDIA_IMAGES,
-            Manifest.permission.READ_MEDIA_VIDEO,
-            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-        )
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-    } else {
-        listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+private fun openCamera(context: Context, takePicture: ActivityResultLauncher<Uri>) {
+    val directory = File(context.cacheDir, "mms").apply { mkdirs() }
+    val file = File(directory, "capture-${System.currentTimeMillis()}.jpg")
+    if (!file.createNewFile()) {
+        Toast.makeText(context, R.string.camera_unavailable, Toast.LENGTH_LONG).show()
+        return
     }
-    return permissions.any { permission ->
-        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    File(directory, "pending-capture.txt").writeText(file.absolutePath)
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    val opened = runCatching { takePicture.launch(uri) }.isSuccess
+    if (!opened) {
+        file.delete()
+        File(directory, "pending-capture.txt").delete()
+        Toast.makeText(context, R.string.camera_unavailable, Toast.LENGTH_LONG).show()
     }
 }
 
-private fun photoPermissions(): Array<String> = when {
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
-        Manifest.permission.READ_MEDIA_IMAGES,
-        Manifest.permission.READ_MEDIA_VIDEO,
-        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-    )
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
-        Manifest.permission.READ_MEDIA_IMAGES,
-        Manifest.permission.READ_MEDIA_VIDEO,
-    )
-    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+private fun takePendingCapture(context: Context, saved: Boolean): File? {
+    val directory = File(context.cacheDir, "mms")
+    val marker = File(directory, "pending-capture.txt")
+    val path = marker.takeIf { it.isFile }?.readText()?.trim().orEmpty()
+    marker.delete()
+    val file = path.takeIf { it.isNotEmpty() }?.let(::File)
+    if (saved && file != null && file.isFile) return file
+    file?.delete()
+    return null
 }
 
 private fun locationGranted(context: Context): Boolean {
