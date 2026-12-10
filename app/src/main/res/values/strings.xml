@@ -118,11 +118,10 @@
     <string name="file_not_supported">A message can only carry photos, videos, and audio.</string>
     <string name="remove_attachment">Remove attachment</string>
     <string name="images_left_off">Some images were left off so the message stays within the size limit.</string>
-    <string name="image_does_not_fit">That image does not fit in this message.</string>
-    <string name="choose_images">Choose images</string>
-    <string name="add_images">Add</string>
-    <string name="no_photos">No photos</string>
-    <string name="photo_access_needed">Allow photo access so only images that fit can be selected.</string>
+    <string name="photo_source_title">Add a photo</string>
+    <string name="photo_source_gallery">Gallery</string>
+    <string name="photo_source_camera">Camera</string>
+    <string name="camera_unavailable">Could not open the camera.</string>
     <string name="photo">Photo</string>
     <string name="draft_snippet">Draft: %1$s</string>
     <string name="collage_more">3+</string>
