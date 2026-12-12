@@ -45,7 +45,8 @@ interface MessageDao {
                messages.mediaMime AS mediaMime,
                messages.attachments AS attachments,
                conversations.photoUri AS photoUri,
-               messages.pinNote AS note
+               messages.pinNote AS note,
+               (conversations.contactLookupKey IS NOT NULL) AS linked
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
         WHERE messages.reactionOf IS NULL
@@ -71,7 +72,8 @@ interface MessageDao {
                messages.mediaMime AS mediaMime,
                messages.attachments AS attachments,
                conversations.photoUri AS photoUri,
-               messages.pinNote AS note
+               messages.pinNote AS note,
+               (conversations.contactLookupKey IS NOT NULL) AS linked
         FROM messages
         INNER JOIN conversations ON conversations.id = messages.conversationId
         WHERE messages.reactionOf IS NULL

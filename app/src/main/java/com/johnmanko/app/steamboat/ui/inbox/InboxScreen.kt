@@ -37,8 +37,10 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PermMedia
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -112,6 +114,7 @@ import com.johnmanko.app.steamboat.domain.AlertPolicy
 import com.johnmanko.app.steamboat.ui.notify.alertClueLabel
 import com.johnmanko.app.steamboat.ui.notify.alertIcon
 import com.johnmanko.app.steamboat.data.db.BlankMedia
+import com.johnmanko.app.steamboat.data.db.MemberFace
 import com.johnmanko.app.steamboat.data.db.MessageSearchHit
 import com.johnmanko.app.steamboat.data.sms.isDefaultSmsApp
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
@@ -120,6 +123,7 @@ import com.johnmanko.app.steamboat.ui.block.BlockRequest
 import com.johnmanko.app.steamboat.ui.block.BlockTarget
 import com.johnmanko.app.steamboat.ui.block.UnblockNumberDialog
 import com.johnmanko.app.steamboat.ui.block.blockTargets
+import com.johnmanko.app.steamboat.ui.components.GroupAvatarRow
 import com.johnmanko.app.steamboat.ui.components.PastelAvatar
 import com.johnmanko.app.steamboat.ui.theme.LocalThemeWash
 import com.johnmanko.app.steamboat.ui.theme.quieterOn
@@ -151,6 +155,7 @@ fun InboxRoute(
     val mediaOnly by viewModel.mediaOnly.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val alerts by notificationSettings.overrides.collectAsStateWithLifecycle(emptyMap())
+    val memberFaces by viewModel.memberFaces.collectAsStateWithLifecycle()
     val globalAlert by notificationSettings.global.collectAsStateWithLifecycle(AlertPolicy())
     val searchFocus = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(false) }
@@ -383,6 +388,7 @@ fun InboxRoute(
                     ConversationList(
                         conversations = conversations,
                         listState = listState,
+                        memberFaces = memberFaces,
                         alerts = alerts,
                         blockedKeys = viewModel.blockedKeys,
                         query = query,
@@ -396,6 +402,7 @@ fun InboxRoute(
                 } else {
                     MessageHitList(
                         hits = hits,
+                        memberFaces = memberFaces,
                         query = query,
                         emptyMessage = emptySearchMessage(query, pinsOnly, mediaOnly),
                         onOpenMessage = onOpenMessage,
@@ -670,6 +677,7 @@ private fun SelectionBar(
 private fun ConversationList(
     conversations: LazyPagingItems<ConversationEntity>,
     listState: LazyListState,
+    memberFaces: Map<Long, List<MemberFace>>,
     alerts: Map<Long, AlertPolicy>,
     blockedKeys: Set<String>,
     query: String,
@@ -733,6 +741,7 @@ private fun ConversationList(
                     }
                     ConversationRow(
                         conversation,
+                        people = memberFaces[conversation.id].orEmpty(),
                         alert = alerts[conversation.id],
                         blocked = hasBlockedNumber(conversation, blockedKeys),
                         selected = picked,
@@ -753,6 +762,7 @@ private fun ConversationList(
 @Composable
 private fun MessageHitList(
     hits: LazyPagingItems<MessageSearchHit>,
+    memberFaces: Map<Long, List<MemberFace>>,
     query: String,
     emptyMessage: Int,
     onOpenMessage: (Long, Long) -> Unit,
@@ -789,7 +799,12 @@ private fun MessageHitList(
                     contentType = hits.itemContentType { "hit" },
                 ) { index ->
                     val hit = hits[index] ?: return@items
-                    MessageHitRow(hit, query, onClick = { onOpenMessage(hit.conversationId, hit.id) })
+                    MessageHitRow(
+                        hit,
+                        query,
+                        people = memberFaces[hit.conversationId].orEmpty(),
+                        onClick = { onOpenMessage(hit.conversationId, hit.id) },
+                    )
                 }
             }
         }
@@ -797,7 +812,12 @@ private fun MessageHitList(
 }
 
 @Composable
-private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> Unit) {
+private fun MessageHitRow(
+    hit: MessageSearchHit,
+    query: String,
+    people: List<MemberFace>,
+    onClick: () -> Unit,
+) {
     val yesterday = stringResource(R.string.yesterday)
     val ink = MaterialTheme.colorScheme.onSurface
     val field = LocalThemeWash.current.middle
@@ -823,24 +843,40 @@ private fun MessageHitRow(hit: MessageSearchHit, query: String, onClick: () -> U
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val group = hit.matchKey.startsWith("g:")
         PastelAvatar(
             title = hit.title,
             key = hit.matchKey.ifBlank { hit.address },
-            photoUri = hit.photoUri,
+            photoUri = if (group) null else hit.photoUri,
             phone = hit.address,
+            glyph = when {
+                group -> Icons.Filled.Groups
+                !hit.linked -> Icons.Filled.Person
+                else -> null
+            },
         )
         Column(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 12.dp),
         ) {
-            Text(
-                text = hit.title.ifBlank { formatPhone(hit.address) },
-                style = MaterialTheme.typography.titleMedium,
-                color = nameColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = hit.title.ifBlank { formatPhone(hit.address) },
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = nameColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (group) {
+                    GroupAvatarRow(
+                        people = people,
+                        nameStyle = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
             ExcerptLine(preview.message, quiet, highlight, nameColor, maxLines = if (preview.note == null) 2 else 1)
             preview.note?.let { note ->
                 Row(
@@ -921,6 +957,7 @@ private fun FavoritesHeader() {
 @Composable
 private fun ConversationRow(
     conversation: ConversationEntity,
+    people: List<MemberFace>,
     alert: AlertPolicy?,
     blocked: Boolean,
     selected: Boolean,
@@ -934,6 +971,7 @@ private fun ConversationRow(
     val nameColor = ink.strongerOn(field)
     val quiet = ink.quieterOn(field)
     val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    val group = people.size >= 2
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -956,8 +994,13 @@ private fun ConversationRow(
         PastelAvatar(
             title = conversation.title,
             key = conversation.matchKey.ifBlank { conversation.address },
-            photoUri = conversation.photoUri,
+            photoUri = if (group) null else conversation.photoUri,
             phone = conversation.address,
+            glyph = when {
+                group -> Icons.Filled.Groups
+                conversation.contactLookupKey == null -> Icons.Filled.Person
+                else -> null
+            },
         )
         Column(
             modifier = Modifier
@@ -973,6 +1016,13 @@ private fun ConversationRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (group) {
+                    GroupAvatarRow(
+                        people = people,
+                        nameStyle = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
                 if (blocked) {
                     Surface(
                         shape = RoundedCornerShape(50),

@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -46,14 +48,17 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -61,9 +66,11 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Quickreply
@@ -75,6 +82,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -98,6 +106,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -133,6 +142,7 @@ import androidx.paging.compose.itemKey
 import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
+import com.johnmanko.app.steamboat.data.db.MemberFace
 import com.johnmanko.app.steamboat.data.db.ConversationEntity
 import com.johnmanko.app.steamboat.data.db.MessageEntity
 import com.johnmanko.app.steamboat.data.db.MessageReactionEntity
@@ -152,6 +162,7 @@ import com.johnmanko.app.steamboat.notify.NotificationCenter
 import com.johnmanko.app.steamboat.ui.notify.alertClueLabel
 import com.johnmanko.app.steamboat.ui.notify.alertIcon
 import com.johnmanko.app.steamboat.ui.settings.ThreadNotificationDialog
+import com.johnmanko.app.steamboat.domain.Groups
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.mapLink
 import com.johnmanko.app.steamboat.location.currentCoordinates
@@ -167,6 +178,7 @@ import com.johnmanko.app.steamboat.ui.block.BlockNumberDialog
 import com.johnmanko.app.steamboat.ui.block.UnblockNumberDialog
 import com.johnmanko.app.steamboat.ui.block.BlockRequest
 import com.johnmanko.app.steamboat.ui.block.blockTargets
+import com.johnmanko.app.steamboat.ui.components.GroupAvatarRow
 import com.johnmanko.app.steamboat.ui.components.PastelAvatar
 import com.johnmanko.app.steamboat.ui.format.formatPhone
 import java.io.File
@@ -188,11 +200,13 @@ fun ThreadRoute(
     onBack: () -> Unit,
     onLinkContact: (Long) -> Unit,
     onAddPerson: () -> Unit,
+    onOpenThread: (Long) -> Unit,
     onForward: (String, List<PendingAttachment>) -> Unit,
     onOpenLinkPreviewSettings: () -> Unit = {},
 ) {
     val conversation by viewModel.conversation.collectAsStateWithLifecycle()
     val members by viewModel.members.collectAsStateWithLifecycle()
+    val memberFaces by viewModel.memberFaces.collectAsStateWithLifecycle()
     val phrases by quickReplies.phrases.collectAsStateWithLifecycle(emptyList())
     val locationSettings by location.settings.collectAsStateWithLifecycle(LocationSettings())
     val linkPreviewMode by linkPreviews.mode.collectAsStateWithLifecycle(LinkPreviewMode.NEVER)
@@ -228,6 +242,8 @@ fun ThreadRoute(
         viewModel.clearContactSaved()
     }
     var peopleOpen by remember { mutableStateOf(false) }
+    var groupNameOpen by remember { mutableStateOf(false) }
+    var groupNameDraft by remember { mutableStateOf("") }
     var notificationsOpen by remember { mutableStateOf(false) }
     val group = members.size >= 2
 
@@ -308,21 +324,41 @@ fun ThreadRoute(
                         ?: ""
                     val address = conversation?.address?.let(::formatPhone).orEmpty()
                     val subtitle = if (group) stringResource(R.string.people_count, members.size) else address
+                    val nameStyle = LocalTextStyle.current
                     Row(
                         modifier = Modifier.clickable { peopleOpen = true },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (conversation != null) {
+                        if (!group && conversation != null) {
                             PastelAvatar(
                                 title = title,
                                 key = conversation?.matchKey ?: address,
                                 size = 36.dp,
                                 photoUri = conversation?.photoUri,
                                 phone = conversation?.address.orEmpty(),
+                                glyph = if (conversation?.contactLookupKey == null) {
+                                    Icons.Filled.Person
+                                } else {
+                                    null
+                                },
                             )
                         }
-                        Column(Modifier.padding(start = 10.dp)) {
-                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(Modifier.padding(start = if (group) 0.dp else 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = title,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (group) {
+                                    GroupAvatarRow(
+                                        people = memberFaces,
+                                        nameStyle = nameStyle,
+                                        modifier = Modifier.padding(start = 6.dp),
+                                    )
+                                }
+                            }
                             if (group || (subtitle.isNotBlank() && subtitle != title)) {
                                 Text(
                                     text = subtitle,
@@ -372,6 +408,17 @@ fun ThreadRoute(
                                 viewModel.setPinned(!pinned)
                             },
                         )
+                        if (group) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_name)) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    groupNameDraft = conversation?.groupName.orEmpty()
+                                    groupNameOpen = true
+                                },
+                            )
+                        }
                         val linked = conversation?.contactLookupKey != null
                         val canName = !group && conversation != null && !linked && !viewModel.knownContact
                         if (canName) {
@@ -609,6 +656,17 @@ fun ThreadRoute(
             preferences = notificationSettings,
             notifications = notifications,
             onDismiss = { notificationsOpen = false },
+        )
+    }
+
+    if (groupNameOpen) {
+        GroupNameDialog(
+            initial = groupNameDraft,
+            onDismiss = { groupNameOpen = false },
+            onSave = { name ->
+                groupNameOpen = false
+                viewModel.setGroupName(name)
+            },
         )
     }
 
@@ -915,30 +973,85 @@ fun ThreadRoute(
     }
 
     if (peopleOpen) {
-        val shown = if (group) {
-            members
+        val shown = if (group && memberFaces.isNotEmpty()) {
+            memberFaces
+        } else if (group) {
+            members.map { member ->
+                MemberFace(
+                    member.conversationId,
+                    member.matchKey,
+                    member.address,
+                    member.title,
+                    null,
+                    linked = member.title.any { it.isLetter() },
+                )
+            }
         } else {
             listOf(
-                ConversationMemberEntity(
+                MemberFace(
                     conversationId = conversationId,
                     matchKey = conversation?.matchKey.orEmpty(),
                     address = conversation?.address.orEmpty(),
                     title = conversation?.title?.ifBlank { null }
                         ?: conversation?.address?.let(::formatPhone).orEmpty(),
+                    photoUri = conversation?.photoUri,
+                    linked = conversation?.contactLookupKey != null,
                 ),
             )
         }
         PeopleDialog(
             people = shown,
-            canRemove = group && members.size > 2,
+            canRemove = group,
             onDismiss = { peopleOpen = false },
             onAdd = {
                 peopleOpen = false
                 onAddPerson()
             },
-            onRemove = viewModel::removePerson,
+            onRemove = { key ->
+                peopleOpen = false
+                viewModel.removePerson(key, onOpenThread)
+            },
         )
     }
+}
+
+@Composable
+private fun GroupNameDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var name by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.group_name_title)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(R.string.group_name_body),
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(Groups.NAME_MAX) },
+                    label = { Text(stringResource(R.string.group_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name) }) { Text(stringResource(R.string.pin_note_save)) }
+        },
+        dismissButton = {
+            Row {
+                if (initial.isNotBlank()) {
+                    TextButton(onClick = { onSave("") }) { Text(stringResource(R.string.group_name_clear)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
 }
 
 @Composable
@@ -1057,45 +1170,163 @@ private fun senderName(
 
 @Composable
 private fun PeopleDialog(
-    people: List<ConversationMemberEntity>,
+    people: List<MemberFace>,
     canRemove: Boolean,
     onDismiss: () -> Unit,
     onAdd: () -> Unit,
     onRemove: (String) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.conversation_people)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                people.forEach { person ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.widthIn(min = 280.dp, max = 400.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+        ) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            text = person.title,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            text = stringResource(R.string.conversation_people),
+                            style = MaterialTheme.typography.titleLarge,
                         )
-                        if (canRemove) {
-                            IconButton(onClick = { onRemove(person.matchKey) }) {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.remove_person),
-                                )
-                            }
+                        if (people.size >= 2) {
+                            Text(
+                                text = stringResource(R.string.people_count, people.size),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 12.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.cancel),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
-                TextButton(onClick = onAdd) { Text(stringResource(R.string.add_person)) }
+                if (people.size >= 2) {
+                    Text(
+                        text = stringResource(R.string.group_membership_note),
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    people.forEach { person ->
+                        PersonRow(
+                            person = person,
+                            canRemove = canRemove,
+                            onRemove = { onRemove(person.matchKey) },
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(onClick = onAdd)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PersonAdd,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.add_person),
+                        modifier = Modifier.padding(start = 12.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    )
+        }
+    }
+}
+
+@Composable
+private fun PersonRow(
+    person: MemberFace,
+    canRemove: Boolean,
+    onRemove: () -> Unit,
+) {
+    val phone = formatPhone(person.address)
+    val name = person.title.ifBlank { phone }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = if (canRemove) 0.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PastelAvatar(
+            title = name,
+            key = person.matchKey.ifBlank { person.address },
+            size = 44.dp,
+            photoUri = person.photoUri,
+            phone = person.address,
+            glyph = if (person.linked) null else Icons.Filled.Person,
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (phone.isNotBlank() && phone != name) {
+                Text(
+                    text = phone,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (canRemove) {
+            IconButton(onClick = onRemove) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.remove_person),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

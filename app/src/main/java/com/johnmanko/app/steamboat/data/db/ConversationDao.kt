@@ -216,4 +216,7 @@ interface ConversationDao {
         """,
     )
     suspend fun updateGroup(id: Long, address: String, matchKey: String, title: String)
+
+    @Query("UPDATE conversations SET groupName = :groupName, title = :title WHERE id = :id")
+    suspend fun setGroupName(id: Long, groupName: String, title: String)
 }
