@@ -3,6 +3,7 @@ package com.johnmanko.app.steamboat.ui.thread
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -61,8 +62,15 @@ class ThreadViewModel(
         private set
     private var draftSave: Job? = null
     private var draftRestored = false
+    var keyboardRequest by mutableIntStateOf(0)
+        private set
 
     init {
+        viewModelScope.launch {
+            navigator.composeRequests.collect { id ->
+                if (id == conversationId) keyboardRequest += 1
+            }
+        }
         navigator.takeDraft(conversationId)?.let {
             draftRestored = true
             prefill(it)

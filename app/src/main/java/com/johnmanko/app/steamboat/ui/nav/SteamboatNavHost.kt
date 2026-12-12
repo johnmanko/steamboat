@@ -41,7 +41,8 @@ fun SteamboatNavHost(graph: AppGraph) {
     val requested by graph.navigator.conversationId.collectAsStateWithLifecycle()
     LaunchedEffect(requested) {
         val id = requested ?: return@LaunchedEffect
-        nav.navigate("thread/$id") {
+        val compose = if (graph.navigator.takeCompose()) "?compose=true" else ""
+        nav.navigate("thread/$id$compose") {
             launchSingleTop = true
         }
         graph.navigator.consume()

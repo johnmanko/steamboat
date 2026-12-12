@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
@@ -121,6 +122,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
@@ -546,6 +548,7 @@ fun ThreadRoute(
             Composer(
                 text = viewModel.composer,
                 requestFocus = requestComposerFocus,
+                focusNonce = viewModel.keyboardRequest,
                 attachments = viewModel.attachments,
                 phrases = phrases,
                 location = locationSettings,
@@ -1093,6 +1096,7 @@ private fun PeopleDialog(
 private fun Composer(
     text: String,
     requestFocus: Boolean,
+    focusNonce: Int = 0,
     attachments: List<PendingAttachment>,
     phrases: List<String>,
     location: LocationSettings,
@@ -1113,15 +1117,20 @@ private fun Composer(
     val field = remember { TextFieldState(text) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(requestFocus) {
-        if (!requestFocus) return@LaunchedEffect
-        repeat(2) {
-            val attached = runCatching { focusRequester.requestFocus() }.isSuccess
-            if (attached) {
-                keyboard?.show()
-                return@LaunchedEffect
+    val view = LocalView.current
+    LaunchedEffect(requestFocus, focusNonce) {
+        if (!requestFocus && focusNonce == 0) return@LaunchedEffect
+        val input = view.context.getSystemService(InputMethodManager::class.java)
+        repeat(20) {
+            if (view.hasWindowFocus()) {
+                val attached = runCatching { focusRequester.requestFocus() }.isSuccess
+                if (attached) {
+                    keyboard?.show()
+                    input?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+                    return@LaunchedEffect
+                }
             }
-            withFrameNanos { }
+            delay(50)
         }
     }
     LaunchedEffect(field) {
