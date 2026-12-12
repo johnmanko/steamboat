@@ -250,6 +250,24 @@ class ThreadViewModel(
         }
     }
 
+    fun schedule(sendAt: Long) {
+        if (blockedAddresses.isNotEmpty()) return
+        val body = composer
+        val pending = attachments
+        if (body.isBlank() && pending.isEmpty()) return
+        draftSave?.cancel()
+        composer = ""
+        attachments = emptyList()
+        viewModelScope.launch {
+            repository.clearDraft(conversationId)
+            repository.schedule(conversationId, body, pending, sendAt)
+        }
+    }
+
+    fun cancelScheduled(messageId: Long) {
+        viewModelScope.launch { repository.cancelScheduled(messageId) }
+    }
+
     override fun onCleared() {
         draftSave?.cancel()
         if (!draftRestored && composer.isBlank() && attachments.isEmpty()) return

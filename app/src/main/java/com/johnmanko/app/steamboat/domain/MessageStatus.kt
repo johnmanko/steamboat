@@ -5,4 +5,5 @@ object MessageStatus {
     const val SENT = "sent"
     const val FAILED = "failed"
     const val RECEIVED = "received"
+    const val SCHEDULED = "scheduled"
 }

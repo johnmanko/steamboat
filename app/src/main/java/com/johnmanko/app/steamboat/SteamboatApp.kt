@@ -79,6 +79,9 @@ class SteamboatApp : Application() {
             graph.repository.importSms()
         }
         contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, smsChanges)
+        appScope.launch(Dispatchers.IO) {
+            graph.repository.restoreScheduledSends()
+        }
     }
 
     /** Copies texts that arrived while the process was alive, including replies sent outside the app. */

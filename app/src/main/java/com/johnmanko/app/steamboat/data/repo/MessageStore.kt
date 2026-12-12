@@ -183,6 +183,36 @@ class MessageStore(private val database: SteamboatDatabase) {
         messages.updateStatus(messageId, status)
     }
 
+    suspend fun scheduledMessages(): List<MessageEntity> = messages.withStatus(MessageStatus.SCHEDULED)
+
+    /** Marks a due scheduled message as sending. Returns null when another caller already claimed it. */
+    suspend fun claimScheduled(messageId: Long, sentAt: Long): MessageEntity? = database.withWriteTransaction {
+        val claimed = messages.claimScheduled(
+            id = messageId,
+            sending = MessageStatus.SENDING,
+            scheduled = MessageStatus.SCHEDULED,
+            sentAt = sentAt,
+        )
+        if (claimed == 0) return@withWriteTransaction null
+        val message = messages.get(messageId) ?: return@withWriteTransaction null
+        conversations.updateSnippetIfNewer(message.conversationId, message.listSnippet(), sentAt)
+        message
+    }
+
+    /** Removes a message that has not been sent and restores the conversation preview. */
+    suspend fun deleteScheduled(messageId: Long): MessageEntity? = database.withWriteTransaction {
+        val message = messages.get(messageId) ?: return@withWriteTransaction null
+        if (message.status != MessageStatus.SCHEDULED) return@withWriteTransaction null
+        messages.deleteByIds(listOf(messageId))
+        val latest = messages.latest(message.conversationId, limit = 1).firstOrNull()
+        if (latest == null) {
+            conversations.replaceSnippet(message.conversationId, "", 0)
+        } else {
+            conversations.replaceSnippet(message.conversationId, latest.listSnippet(), latest.sentAt)
+        }
+        message
+    }
+
     suspend fun attachProviderKey(messageId: Long, providerKey: String) {
         messages.updateProviderKey(messageId, providerKey)
     }
