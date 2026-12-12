@@ -145,6 +145,13 @@
     <string name="schedule_past">Choose a time in the future</string>
     <string name="scheduled_for">Sends %1$s</string>
     <string name="cancel_scheduled">Cancel send</string>
+    <string name="schedule_edit">Change time</string>
+    <string name="send_scheduled">Send now</string>
+    <string name="send_scheduled_title">Send this message now?</string>
+    <string name="send_scheduled_body">It will be sent right away instead of at the scheduled time.</string>
+    <string name="delete_scheduled">Delete scheduled message</string>
+    <string name="delete_scheduled_title">Delete this scheduled message?</string>
+    <string name="delete_scheduled_body">It will not be sent.</string>
     <string name="sending">Sending</string>
     <string name="downloading">Downloading</string>
     <string name="not_sent">Not sent</string>

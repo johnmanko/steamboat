@@ -189,6 +189,24 @@ class MessageStore(private val database: SteamboatDatabase) {
 
     suspend fun scheduledMessages(): List<MessageEntity> = messages.withStatus(MessageStatus.SCHEDULED)
 
+    /** Moves a message that is still waiting. Returns false when it already left the queue. */
+    suspend fun reschedule(messageId: Long, sendAt: Long): Boolean =
+        messages.updateSendAt(messageId, sendAt, MessageStatus.SCHEDULED) > 0
+
+    /** Sends a waiting message immediately and drops its scheduled time. */
+    suspend fun claimScheduledNow(messageId: Long, sentAt: Long): MessageEntity? = database.withWriteTransaction {
+        val claimed = messages.claimScheduledNow(
+            id = messageId,
+            sending = MessageStatus.SENDING,
+            scheduled = MessageStatus.SCHEDULED,
+            sentAt = sentAt,
+        )
+        if (claimed == 0) return@withWriteTransaction null
+        val message = messages.get(messageId) ?: return@withWriteTransaction null
+        conversations.updateSnippetIfNewer(message.conversationId, message.listSnippet(), sentAt)
+        message
+    }
+
     /** Marks a due scheduled message as sending. Returns null when another caller already claimed it. */
     suspend fun claimScheduled(messageId: Long, sentAt: Long): MessageEntity? = database.withWriteTransaction {
         val claimed = messages.claimScheduled(

@@ -442,6 +442,27 @@ class MessagingRepository(
         alarms.schedule(messageId, sendAt)
     }
 
+    suspend fun sendScheduledNow(messageId: Long) = withContext(Dispatchers.IO) {
+        alarms.cancel(messageId)
+        val message = store.claimScheduledNow(messageId, System.currentTimeMillis()) ?: return@withContext
+        val conversation = store.getConversation(message.conversationId) ?: run {
+            store.updateStatus(messageId, MessageStatus.FAILED)
+            return@withContext
+        }
+        val addresses = destinations(conversation)
+        if (!hasPermission(Manifest.permission.SEND_SMS) || addresses.any { BlockedNumbers.isBlocked(context, it) }) {
+            store.updateStatus(messageId, MessageStatus.FAILED)
+            return@withContext
+        }
+        dispatch(message.id, addresses, message.body, message.mediaParts())
+    }
+
+    suspend fun reschedule(messageId: Long, sendAt: Long) = withContext(Dispatchers.IO) {
+        if (sendAt <= System.currentTimeMillis()) return@withContext
+        if (!store.reschedule(messageId, sendAt)) return@withContext
+        alarms.schedule(messageId, sendAt)
+    }
+
     /** Sends a scheduled message whose time has arrived, or leaves it scheduled when it cannot go out. */
     suspend fun sendIfDue(messageId: Long) = withContext(Dispatchers.IO) {
         val waiting = store.getMessage(messageId) ?: return@withContext

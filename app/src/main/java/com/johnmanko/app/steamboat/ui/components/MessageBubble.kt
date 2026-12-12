@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -255,6 +256,16 @@ fun MessageBubble(
                                 .padding(end = 4.dp)
                                 .size(14.dp),
                             tint = mark,
+                        )
+                    }
+                    if (message.status == MessageStatus.SCHEDULED) {
+                        Icon(
+                            imageVector = Icons.Filled.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(14.dp),
+                            tint = ink.copy(alpha = 0.72f),
                         )
                     }
                     Text(

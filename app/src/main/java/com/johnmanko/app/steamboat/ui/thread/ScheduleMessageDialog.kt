@@ -39,21 +39,28 @@ import java.time.ZoneOffset
 fun ScheduleMessageDialog(
     onDismiss: () -> Unit,
     onSchedule: (Long) -> Unit,
+    initialSendAt: Long? = null,
 ) {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
+    val initial = initialSendAt?.let { Instant.ofEpochMilli(it).atZone(zone) }
     var pickingTime by remember { mutableStateOf(false) }
     val dateState = rememberDatePickerState(
-        initialSelectedDateMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        initialSelectedDateMillis = (initial?.toLocalDate() ?: today)
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli(),
         selectableDates = futureDates(today),
     )
     val now = remember { java.time.LocalTime.now(zone) }
     val timeState = rememberTimePickerState(
-        initialHour = now.hour,
-        initialMinute = now.minute,
+        initialHour = initial?.hour ?: now.hour,
+        initialMinute = initial?.minute ?: now.minute,
         is24Hour = DateFormat.is24HourFormat(context),
     )
+    val confirmLabel = if (initialSendAt != null) R.string.pin_note_save else R.string.schedule_confirm
+    val timeTitle = if (initialSendAt != null) R.string.schedule_edit else R.string.schedule_message
     val selectedDay = dateState.selectedDateMillis
     val sendAt = selectedDay?.let {
         ScheduledSend.future(it, timeState.hour, timeState.minute, System.currentTimeMillis(), zone)
@@ -83,13 +90,13 @@ fun ScheduleMessageDialog(
                     onClick = { sendAt?.let(onSchedule) },
                     enabled = sendAt != null,
                 ) {
-                    Text(stringResource(R.string.schedule_confirm))
+                    Text(stringResource(confirmLabel))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pickingTime = false }) { Text(stringResource(R.string.back)) }
             },
-            title = { Text(stringResource(R.string.schedule_message)) },
+            title = { Text(stringResource(timeTitle)) },
             text = {
                 Column {
                     TimePicker(state = timeState)
