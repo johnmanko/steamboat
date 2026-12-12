@@ -136,6 +136,10 @@ class MessagingRepository(
 
     fun observeMembers(id: Long) = store.observeMembers(id)
 
+    fun observeMemberFaces(id: Long) = store.observeMemberFaces(id)
+
+    fun observeAllMemberFaces() = store.observeAllMemberFaces()
+
     suspend fun installSampleInbox(): Boolean = withContext(Dispatchers.IO) {
         if (!BuildConfig.DEBUG) return@withContext false
         sampleInbox.install()
@@ -215,7 +219,7 @@ class MessagingRepository(
         store.addPerson(conversationId, contact.toPerson())
     }
 
-    suspend fun removePerson(conversationId: Long, matchKey: String) = withContext(Dispatchers.IO) {
+    suspend fun removePerson(conversationId: Long, matchKey: String): Long = withContext(Dispatchers.IO) {
         store.removePerson(conversationId, matchKey)
     }
 

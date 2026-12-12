@@ -204,7 +204,8 @@
     <string name="message_selected">Message</string>
     <string name="people_count">%1$d people</string>
     <string name="add_person">Add person</string>
-    <string name="remove_person">Remove from conversation</string>
+    <string name="remove_person">New conversation without this person</string>
+    <string name="group_membership_note">Adding or removing someone starts a new conversation. This one stays as it is.</string>
     <string name="conversation_people">People</string>
     <string name="group_name">Name</string>
     <string name="group_name_title">Group name</string>

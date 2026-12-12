@@ -48,6 +48,10 @@ class MessageStore(private val database: SteamboatDatabase) {
 
     fun observeMembers(conversationId: Long) = members.observe(conversationId)
 
+    fun observeMemberFaces(conversationId: Long) = members.observeFaces(conversationId)
+
+    fun observeAllMemberFaces() = members.observeFaces()
+
     suspend fun memberAddresses(conversationId: Long): List<String> =
         members.list(conversationId).map { it.address }
 
@@ -281,6 +285,10 @@ class MessageStore(private val database: SteamboatDatabase) {
         return id
     }
 
+    /**
+     * Opens the conversation for these people plus [person]. The current thread stays
+     * as it was, because an SMS or MMS group is the set of recipients on each message.
+     */
     suspend fun addPerson(conversationId: Long, person: GroupPerson): Long = database.withWriteTransaction {
         val conversation = conversations.get(conversationId) ?: return@withWriteTransaction conversationId
         val current = members.list(conversationId)
@@ -291,42 +299,36 @@ class MessageStore(private val database: SteamboatDatabase) {
         }
         val next = (base + person).distinctBy { it.matchKey }
         if (next.size < 2) return@withWriteTransaction conversationId
-        val key = Groups.key(next)
-        conversations.findByMatchKey(key)?.let { existing ->
-            return@withWriteTransaction existing.id
-        }
-        if (current.size >= 2) {
-            members.deleteForConversation(conversationId)
-            members.insertAll(next.map { it.toMember(conversationId) })
-            conversations.updateGroup(
-                id = conversationId,
-                address = Groups.address(next),
-                matchKey = key,
-                title = Groups.shownTitle(conversation.groupName, next),
-            )
-            conversationId
-        } else {
-            insertGroup(next)
-        }
+        insertGroup(next)
     }
 
-    suspend fun removePerson(conversationId: Long, matchKey: String) = database.withWriteTransaction {
-        val conversation = conversations.get(conversationId) ?: return@withWriteTransaction
+    /**
+     * Opens the conversation for everyone except [matchKey]. The current thread stays
+     * as it was. One remaining person opens that one-to-one conversation.
+     */
+    suspend fun removePerson(conversationId: Long, matchKey: String): Long = database.withWriteTransaction {
         val current = members.list(conversationId)
-        if (current.size <= 2) return@withWriteTransaction
+        if (current.size < 2) return@withWriteTransaction conversationId
         val next = current.filterNot { it.matchKey == matchKey }.map {
             GroupPerson(it.matchKey, it.address, it.title)
         }
-        val key = Groups.key(next)
-        val other = conversations.findByMatchKey(key)
-        if (other != null && other.id != conversationId) return@withWriteTransaction
-        members.deleteForConversation(conversationId)
-        members.insertAll(next.map { it.toMember(conversationId) })
-        conversations.updateGroup(
-            id = conversationId,
-            address = Groups.address(next),
-            matchKey = key,
-            title = Groups.shownTitle(conversation.groupName, next),
+        if (next.size == current.size) return@withWriteTransaction conversationId
+        when {
+            next.size >= 2 -> insertGroup(next)
+            next.size == 1 -> conversationFor(next.first())
+            else -> conversationId
+        }
+    }
+
+    private suspend fun conversationFor(person: GroupPerson): Long {
+        conversations.findByMatchKey(person.matchKey)?.let { return it.id }
+        val contact = contacts.findByMatchKey(person.matchKey)
+        return openConversation(
+            address = contact?.phoneNumber?.takeIf { it.isNotBlank() } ?: person.address,
+            title = contact?.displayName?.takeIf { it.isNotBlank() } ?: person.title,
+            photoUri = contact?.photoUri,
+            lookupKey = contact?.lookupKey,
+            manual = contact != null,
         )
     }
 

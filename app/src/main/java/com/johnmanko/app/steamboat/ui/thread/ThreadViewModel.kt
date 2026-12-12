@@ -36,6 +36,8 @@ class ThreadViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val members = repository.observeMembers(conversationId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val memberFaces = repository.observeMemberFaces(conversationId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val messages = repository.messages(conversationId).cachedIn(viewModelScope)
     val pinnedMessages = repository.observePinnedMessages(conversationId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -311,8 +313,11 @@ class ThreadViewModel(
         viewModelScope.launch { repository.unlinkContact(conversationId) }
     }
 
-    fun removePerson(matchKey: String) {
-        viewModelScope.launch { repository.removePerson(conversationId, matchKey) }
+    fun removePerson(matchKey: String, onOpened: (Long) -> Unit) {
+        viewModelScope.launch {
+            val opened = repository.removePerson(conversationId, matchKey)
+            if (opened != conversationId) onOpened(opened)
+        }
     }
 
     fun setGroupName(name: String) {

@@ -158,6 +158,12 @@ fun SteamboatNavHost(graph: AppGraph) {
                 onBack = { nav.popBackStack() },
                 onLinkContact = { conversationId -> nav.navigate("contacts/link/$conversationId") },
                 onAddPerson = { nav.navigate("contacts/add/$id") },
+                onOpenThread = { opened ->
+                    nav.navigate("thread/$opened") {
+                        popUpTo("inbox")
+                        launchSingleTop = true
+                    }
+                },
                 onForward = { text, media ->
                     graph.navigator.stageForward(text, media)
                     nav.navigate("contacts/forward")

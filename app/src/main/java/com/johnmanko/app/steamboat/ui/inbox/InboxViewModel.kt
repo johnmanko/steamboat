@@ -12,7 +12,10 @@ import androidx.paging.cachedIn
 import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
 import com.johnmanko.app.steamboat.data.repo.MessagingRepository
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class InboxViewModel(private val repository: MessagingRepository) : ViewModel() {
@@ -24,6 +27,9 @@ class InboxViewModel(private val repository: MessagingRepository) : ViewModel() 
     private val _mediaOnly = MutableStateFlow(false)
     val mediaOnly = _mediaOnly.asStateFlow()
     val conversations = repository.conversations(query).cachedIn(viewModelScope)
+    val memberFaces = repository.observeAllMemberFaces()
+        .map { faces -> faces.groupBy { it.conversationId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val hits = repository.messageHits(query, _pinsOnly, _mediaOnly).cachedIn(viewModelScope)
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()
