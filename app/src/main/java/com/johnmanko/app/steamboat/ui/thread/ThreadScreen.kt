@@ -221,6 +221,9 @@ fun ThreadRoute(
     var listHeight by remember { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
     var reactionBar by remember { mutableStateOf<MessageEntity?>(null) }
+    var rescheduleMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var confirmCancelScheduled by remember { mutableStateOf<Long?>(null) }
+    var confirmSendScheduled by remember { mutableStateOf<Long?>(null) }
     val barAnchors = remember { mutableStateMapOf<Long, Rect>() }
     var reactionDetail by remember { mutableStateOf<MessageEntity?>(null) }
     var pinComposer by remember { mutableStateOf<MessageEntity?>(null) }
@@ -659,6 +662,51 @@ fun ThreadRoute(
         )
     }
 
+    confirmSendScheduled?.let { messageId ->
+        AlertDialog(
+            onDismissRequest = { confirmSendScheduled = null },
+            title = { Text(stringResource(R.string.send_scheduled_title)) },
+            text = { Text(stringResource(R.string.send_scheduled_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSendScheduled = null
+                    viewModel.sendScheduledNow(messageId)
+                }) { Text(stringResource(R.string.send)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSendScheduled = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    confirmCancelScheduled?.let { messageId ->
+        AlertDialog(
+            onDismissRequest = { confirmCancelScheduled = null },
+            title = { Text(stringResource(R.string.delete_scheduled_title)) },
+            text = { Text(stringResource(R.string.delete_scheduled_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCancelScheduled = null
+                    viewModel.cancelScheduled(messageId)
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCancelScheduled = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    rescheduleMessage?.let { waiting ->
+        ScheduleMessageDialog(
+            initialSendAt = waiting.sendAt,
+            onDismiss = { rescheduleMessage = null },
+            onSchedule = { sendAt ->
+                viewModel.reschedule(waiting.id, sendAt)
+                rescheduleMessage = null
+            },
+        )
+    }
+
     if (groupNameOpen) {
         GroupNameDialog(
             initial = groupNameDraft,
@@ -828,9 +876,16 @@ fun ThreadRoute(
                         viewModel.retry(id)
                     },
                     onCancelScheduled = {
-                        val id = pendingBar.id
+                        confirmCancelScheduled = pendingBar.id
                         reactionBar = null
-                        viewModel.cancelScheduled(id)
+                    },
+                    onReschedule = {
+                        rescheduleMessage = pendingBar
+                        reactionBar = null
+                    },
+                    onSendScheduledNow = {
+                        confirmSendScheduled = pendingBar.id
+                        reactionBar = null
                     },
                     size = menuBarSize,
                 )

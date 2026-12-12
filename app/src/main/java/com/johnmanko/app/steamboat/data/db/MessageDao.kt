@@ -185,6 +185,18 @@ interface MessageDao {
     )
     suspend fun claimScheduled(id: Long, sending: String, scheduled: String, sentAt: Long): Int
 
+    @Query(
+        """
+        UPDATE messages
+        SET status = :sending, sentAt = :sentAt, sendAt = :sentAt
+        WHERE id = :id AND status = :scheduled
+        """,
+    )
+    suspend fun claimScheduledNow(id: Long, sending: String, scheduled: String, sentAt: Long): Int
+
+    @Query("UPDATE messages SET sendAt = :sendAt WHERE id = :id AND status = :scheduled")
+    suspend fun updateSendAt(id: Long, sendAt: Long, scheduled: String): Int
+
     @Query("UPDATE messages SET body = '' WHERE providerKey IN (:keys) AND body != ''")
     suspend fun blankBodies(keys: List<String>): Int
 

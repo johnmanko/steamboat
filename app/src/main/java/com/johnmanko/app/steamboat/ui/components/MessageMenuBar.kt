@@ -13,9 +13,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
@@ -68,6 +70,8 @@ fun MessageMenuBar(
     onCopy: () -> Unit,
     onRetry: () -> Unit,
     onCancelScheduled: () -> Unit = {},
+    onReschedule: () -> Unit = {},
+    onSendScheduledNow: () -> Unit = {},
     onMoreEmojis: () -> Unit,
     modifier: Modifier = Modifier,
     size: MenuBarSize = MenuBarSize.SMALL,
@@ -138,11 +142,32 @@ fun MessageMenuBar(
             }
             if (scheduled) {
                 MenuIcon(
-                    Icons.Filled.Close,
-                    stringResource(R.string.cancel_scheduled),
+                    Icons.Filled.EditCalendar,
+                    stringResource(R.string.schedule_edit),
+                    metrics,
+                    interactive,
+                    onReschedule,
+                )
+                MenuIcon(
+                    Icons.AutoMirrored.Filled.Send,
+                    stringResource(R.string.send_scheduled),
+                    metrics,
+                    interactive,
+                    onSendScheduledNow,
+                )
+                MenuIcon(
+                    Icons.Filled.Delete,
+                    stringResource(R.string.delete_scheduled),
                     metrics,
                     interactive,
                     onCancelScheduled,
+                )
+                Box(
+                    Modifier
+                        .padding(horizontal = 4.dp)
+                        .width(1.dp)
+                        .height(metrics.icon)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)),
                 )
             }
             if (message.status == MessageStatus.FAILED) {

@@ -270,6 +270,14 @@ class ThreadViewModel(
         viewModelScope.launch { repository.cancelScheduled(messageId) }
     }
 
+    fun reschedule(messageId: Long, sendAt: Long) {
+        viewModelScope.launch { repository.reschedule(messageId, sendAt) }
+    }
+
+    fun sendScheduledNow(messageId: Long) {
+        viewModelScope.launch { repository.sendScheduledNow(messageId) }
+    }
+
     override fun onCleared() {
         draftSave?.cancel()
         if (!draftRestored && composer.isBlank() && attachments.isEmpty()) return
