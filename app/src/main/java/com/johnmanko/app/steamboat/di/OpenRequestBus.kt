@@ -20,12 +20,23 @@ class OpenRequestBus {
     val conversationId: StateFlow<Long?> = _conversationId.asStateFlow()
     private val _draftReady = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val draftReady: SharedFlow<Long> = _draftReady.asSharedFlow()
+    private val _composeRequests = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    val composeRequests: SharedFlow<Long> = _composeRequests.asSharedFlow()
     private var forward: ComposerDraft? = null
+    private var composeOnOpen = false
 
-    fun open(id: Long, draft: String?) {
+    fun open(id: Long, draft: String?, compose: Boolean = false) {
         if (!draft.isNullOrBlank()) drafts[id] = ComposerDraft(text = draft)
+        composeOnOpen = compose
+        if (compose) _composeRequests.tryEmit(id)
         _conversationId.value = null
         _conversationId.value = id
+    }
+
+    fun takeCompose(): Boolean {
+        val compose = composeOnOpen
+        composeOnOpen = false
+        return compose
     }
 
     fun stageForward(text: String, media: List<PendingAttachment>) {

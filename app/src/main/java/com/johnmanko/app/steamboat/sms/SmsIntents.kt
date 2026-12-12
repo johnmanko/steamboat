@@ -22,7 +22,8 @@ object SmsIntents {
 
     fun body(intent: Intent?): String? {
         if (intent == null) return null
-        val fromQuery = intent.data?.getQueryParameter("body")
+        val data = intent.data
+        val fromQuery = if (data != null && data.isHierarchical) data.getQueryParameter("body") else null
         val extra = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT)
         return (fromQuery ?: extra)?.takeIf { it.isNotBlank() }
     }

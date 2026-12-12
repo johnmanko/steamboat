@@ -110,7 +110,7 @@ class SteamboatApp : Application() {
         val draft = SmsIntents.body(intent)
         appScope.launch {
             val id = graph.repository.openConversation(address)
-            graph.navigator.open(id, draft)
+            graph.navigator.open(id, draft, compose = true)
         }
     }
 }
