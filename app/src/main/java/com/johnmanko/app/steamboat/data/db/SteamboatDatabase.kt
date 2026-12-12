@@ -19,7 +19,7 @@ import kotlinx.coroutines.Dispatchers
         LinkPreviewEntity::class,
         MessageReactionEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = true,
 )
 abstract class SteamboatDatabase : RoomDatabase() {
@@ -63,8 +63,17 @@ abstract class SteamboatDatabase : RoomDatabase() {
                     MIGRATION_13_14,
                     MIGRATION_14_15,
                     MIGRATION_15_16,
+                    MIGRATION_16_17,
                 )
                 .build()
+        }
+
+        private val MIGRATION_16_17 = object : Migration(16, 17) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.prepare(
+                    "ALTER TABLE conversations ADD COLUMN groupName TEXT NOT NULL DEFAULT ''",
+                ).use { it.step() }
+            }
         }
 
         private val MIGRATION_15_16 = object : Migration(15, 16) {

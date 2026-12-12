@@ -315,6 +315,10 @@ class ThreadViewModel(
         viewModelScope.launch { repository.removePerson(conversationId, matchKey) }
     }
 
+    fun setGroupName(name: String) {
+        viewModelScope.launch { repository.setGroupName(conversationId, name) }
+    }
+
     fun blockNumbers(
         addresses: List<String>,
         removeMessages: Boolean,

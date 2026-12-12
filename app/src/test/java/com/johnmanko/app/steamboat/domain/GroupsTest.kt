@@ -17,4 +17,10 @@ class GroupsTest {
     fun titleUsesFirstNames() {
         assertEquals("Jonah, Maya", Groups.title(listOf(jonah, maya)))
     }
+
+    @Test
+    fun customNameReplacesThePeopleList() {
+        assertEquals("Family", Groups.shownTitle("  Family  ", listOf(jonah, maya)))
+        assertEquals("Jonah, Maya", Groups.shownTitle("   ", listOf(jonah, maya)))
+    }
 }

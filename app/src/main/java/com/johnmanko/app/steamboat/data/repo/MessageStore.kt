@@ -302,7 +302,7 @@ class MessageStore(private val database: SteamboatDatabase) {
                 id = conversationId,
                 address = Groups.address(next),
                 matchKey = key,
-                title = Groups.title(next),
+                title = Groups.shownTitle(conversation.groupName, next),
             )
             conversationId
         } else {
@@ -311,6 +311,7 @@ class MessageStore(private val database: SteamboatDatabase) {
     }
 
     suspend fun removePerson(conversationId: Long, matchKey: String) = database.withWriteTransaction {
+        val conversation = conversations.get(conversationId) ?: return@withWriteTransaction
         val current = members.list(conversationId)
         if (current.size <= 2) return@withWriteTransaction
         val next = current.filterNot { it.matchKey == matchKey }.map {
@@ -325,8 +326,16 @@ class MessageStore(private val database: SteamboatDatabase) {
             id = conversationId,
             address = Groups.address(next),
             matchKey = key,
-            title = Groups.title(next),
+            title = Groups.shownTitle(conversation.groupName, next),
         )
+    }
+
+    suspend fun setGroupName(conversationId: Long, raw: String) = database.withWriteTransaction {
+        val people = members.list(conversationId)
+        if (people.size < 2) return@withWriteTransaction
+        val custom = Groups.name(raw)
+        val next = people.map { GroupPerson(it.matchKey, it.address, it.title) }
+        conversations.setGroupName(conversationId, custom, Groups.shownTitle(custom, next))
     }
 
     suspend fun hasProviderKey(providerKey: String): Boolean = messages.findByProviderKey(providerKey) != null

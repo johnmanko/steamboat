@@ -61,6 +61,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
@@ -152,6 +153,7 @@ import com.johnmanko.app.steamboat.notify.NotificationCenter
 import com.johnmanko.app.steamboat.ui.notify.alertClueLabel
 import com.johnmanko.app.steamboat.ui.notify.alertIcon
 import com.johnmanko.app.steamboat.ui.settings.ThreadNotificationDialog
+import com.johnmanko.app.steamboat.domain.Groups
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.mapLink
 import com.johnmanko.app.steamboat.location.currentCoordinates
@@ -228,6 +230,8 @@ fun ThreadRoute(
         viewModel.clearContactSaved()
     }
     var peopleOpen by remember { mutableStateOf(false) }
+    var groupNameOpen by remember { mutableStateOf(false) }
+    var groupNameDraft by remember { mutableStateOf("") }
     var notificationsOpen by remember { mutableStateOf(false) }
     val group = members.size >= 2
 
@@ -372,6 +376,17 @@ fun ThreadRoute(
                                 viewModel.setPinned(!pinned)
                             },
                         )
+                        if (group) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_name)) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    groupNameDraft = conversation?.groupName.orEmpty()
+                                    groupNameOpen = true
+                                },
+                            )
+                        }
                         val linked = conversation?.contactLookupKey != null
                         val canName = !group && conversation != null && !linked && !viewModel.knownContact
                         if (canName) {
@@ -609,6 +624,17 @@ fun ThreadRoute(
             preferences = notificationSettings,
             notifications = notifications,
             onDismiss = { notificationsOpen = false },
+        )
+    }
+
+    if (groupNameOpen) {
+        GroupNameDialog(
+            initial = groupNameDraft,
+            onDismiss = { groupNameOpen = false },
+            onSave = { name ->
+                groupNameOpen = false
+                viewModel.setGroupName(name)
+            },
         )
     }
 
@@ -939,6 +965,45 @@ fun ThreadRoute(
             onRemove = viewModel::removePerson,
         )
     }
+}
+
+@Composable
+private fun GroupNameDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var name by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.group_name_title)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(R.string.group_name_body),
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(Groups.NAME_MAX) },
+                    label = { Text(stringResource(R.string.group_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name) }) { Text(stringResource(R.string.pin_note_save)) }
+        },
+        dismissButton = {
+            Row {
+                if (initial.isNotBlank()) {
+                    TextButton(onClick = { onSave("") }) { Text(stringResource(R.string.group_name_clear)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
 }
 
 @Composable

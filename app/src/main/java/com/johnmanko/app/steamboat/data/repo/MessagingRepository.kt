@@ -219,6 +219,10 @@ class MessagingRepository(
         store.removePerson(conversationId, matchKey)
     }
 
+    suspend fun setGroupName(conversationId: Long, name: String) = withContext(Dispatchers.IO) {
+        store.setGroupName(conversationId, name)
+    }
+
     suspend fun openConversation(address: String): Long = withContext(Dispatchers.IO) {
         store.openConversation(
             address = address,

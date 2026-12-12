@@ -206,6 +206,11 @@
     <string name="add_person">Add person</string>
     <string name="remove_person">Remove from conversation</string>
     <string name="conversation_people">People</string>
+    <string name="group_name">Name</string>
+    <string name="group_name_title">Group name</string>
+    <string name="group_name_hint">Name</string>
+    <string name="group_name_body">Shown in place of the people in this group. Clear it to show the people again.</string>
+    <string name="group_name_clear">Clear name</string>
     <string name="link_title">Link a contact</string>
     <string name="no_contacts">No contacts with phone numbers</string>
     <string name="add_number">Add %1$s to Contacts</string>
