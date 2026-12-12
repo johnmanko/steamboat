@@ -391,6 +391,11 @@ private fun statusLine(message: MessageEntity, yesterday: String): String {
             stringResource(R.string.sending)
         !message.outgoing && message.status == MessageStatus.SENDING ->
             stringResource(R.string.downloading)
+        message.outgoing && message.status == MessageStatus.SCHEDULED ->
+            stringResource(
+                R.string.scheduled_for,
+                formatMessageTime(message.sendAt, yesterday),
+            )
         message.outgoing && message.status == MessageStatus.FAILED ->
             stringResource(R.string.not_sent)
         !message.outgoing && message.status == MessageStatus.FAILED ->

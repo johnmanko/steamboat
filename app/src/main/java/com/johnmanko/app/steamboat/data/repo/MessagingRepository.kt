@@ -27,9 +27,12 @@ import com.johnmanko.app.steamboat.data.sms.MmsSender
 import com.johnmanko.app.steamboat.sms.MmsDownload
 import com.johnmanko.app.steamboat.data.sms.RcsAvailability
 import com.johnmanko.app.steamboat.data.sms.PhoneMessages
+import com.johnmanko.app.steamboat.data.sms.SendScheduler
 import com.johnmanko.app.steamboat.data.sms.SmsImporter
 import com.johnmanko.app.steamboat.data.sms.SmsSender
+import com.johnmanko.app.steamboat.data.sms.isDefaultSmsApp
 import com.johnmanko.app.steamboat.domain.GroupPerson
+import com.johnmanko.app.steamboat.domain.ScheduledSend
 import com.johnmanko.app.steamboat.domain.MessageAttachments
 import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.domain.MessageStatus
@@ -67,6 +70,7 @@ class MessagingRepository(
 ) {
     private val contactMutex = Mutex()
     private val importMutex = Mutex()
+    private val alarms = SendScheduler(context)
     private val mmsArchive = MmsArchive(context)
     private val mmsBudget = MmsBudget(context)
     private val phoneMessages = PhoneMessages(context)
@@ -398,6 +402,79 @@ class MessagingRepository(
         }
         dispatch(messageId, destinations(conversation), body, media)
     }
+
+    suspend fun schedule(
+        conversationId: Long,
+        rawBody: String,
+        media: List<PendingAttachment> = emptyList(),
+        sendAt: Long,
+    ) = withContext(Dispatchers.IO) {
+        val body = rawBody.trim()
+        if (sendAt <= System.currentTimeMillis()) return@withContext
+        if ((body.isEmpty() && media.isEmpty()) || body.length > MAX_BODY) return@withContext
+        val conversation = store.getConversation(conversationId) ?: return@withContext
+        val addresses = destinations(conversation)
+        if (addresses.any { BlockedNumbers.isBlocked(context, it) }) return@withContext
+        val messageId = store.addMessage(
+            message = MessageEntity(
+                conversationId = conversationId,
+                body = body,
+                sentAt = System.currentTimeMillis(),
+                outgoing = true,
+                status = MessageStatus.SCHEDULED,
+                seen = true,
+                providerKey = null,
+                mediaPath = media.firstOrNull()?.path,
+                mediaMime = media.firstOrNull()?.mime,
+                attachments = MessageAttachments.encode(media).ifBlank { null },
+                sendAt = sendAt,
+            ),
+            countUnread = false,
+        )
+        alarms.schedule(messageId, sendAt)
+    }
+
+    /** Sends a scheduled message whose time has arrived, or leaves it scheduled when it cannot go out. */
+    suspend fun sendIfDue(messageId: Long) = withContext(Dispatchers.IO) {
+        val waiting = store.getMessage(messageId) ?: return@withContext
+        if (waiting.status != MessageStatus.SCHEDULED) return@withContext
+        val now = System.currentTimeMillis()
+        if (waiting.sendAt > now) {
+            alarms.schedule(messageId, waiting.sendAt)
+            return@withContext
+        }
+        if (!canSendNow()) {
+            alarms.schedule(messageId, now + ScheduledSend.RETRY_MS)
+            return@withContext
+        }
+        val message = store.claimScheduled(messageId, now) ?: return@withContext
+        val conversation = store.getConversation(message.conversationId) ?: run {
+            store.updateStatus(messageId, MessageStatus.FAILED)
+            return@withContext
+        }
+        val addresses = destinations(conversation)
+        if (addresses.any { BlockedNumbers.isBlocked(context, it) }) {
+            store.updateStatus(messageId, MessageStatus.FAILED)
+            return@withContext
+        }
+        dispatch(message.id, addresses, message.body, message.mediaParts())
+    }
+
+    /** Sends anything already due and rearms alarms for the rest. Safe after process death or reboot. */
+    suspend fun restoreScheduledSends() = withContext(Dispatchers.IO) {
+        store.scheduledMessages().forEach { message ->
+            sendIfDue(message.id)
+        }
+    }
+
+    suspend fun cancelScheduled(messageId: Long) = withContext(Dispatchers.IO) {
+        val removed = store.deleteScheduled(messageId) ?: return@withContext
+        alarms.cancel(messageId)
+        removed.mediaParts().forEach { attachments.discard(it) }
+    }
+
+    private fun canSendNow(): Boolean =
+        hasPermission(Manifest.permission.SEND_SMS) && context.isDefaultSmsApp()
 
     /**
      * Sends the tapback text the other app understands, and keeps that text out of

@@ -138,6 +138,13 @@
     <string name="pause_audio">Pause audio</string>
     <string name="stop_audio">Stop audio</string>
     <string name="send">Send</string>
+    <string name="schedule_send">Send later</string>
+    <string name="schedule_message">Send later</string>
+    <string name="schedule_next">Next</string>
+    <string name="schedule_confirm">Schedule</string>
+    <string name="schedule_past">Choose a time in the future</string>
+    <string name="scheduled_for">Sends %1$s</string>
+    <string name="cancel_scheduled">Cancel send</string>
     <string name="sending">Sending</string>
     <string name="downloading">Downloading</string>
     <string name="not_sent">Not sent</string>

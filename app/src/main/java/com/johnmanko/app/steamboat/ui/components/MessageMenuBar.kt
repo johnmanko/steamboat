@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
@@ -66,6 +67,7 @@ fun MessageMenuBar(
     onNote: () -> Unit,
     onCopy: () -> Unit,
     onRetry: () -> Unit,
+    onCancelScheduled: () -> Unit = {},
     onMoreEmojis: () -> Unit,
     modifier: Modifier = Modifier,
     size: MenuBarSize = MenuBarSize.SMALL,
@@ -89,8 +91,11 @@ fun MessageMenuBar(
             val emojiStyle = MaterialTheme.typography.titleMedium.copy(
                 fontSize = MaterialTheme.typography.titleMedium.fontSize * metrics.emojiScale,
             )
-            val canReact = message.body.isNotBlank() ||
-                SmsReactions.mediaNoun(message.body, message.mediaParts()) != null
+            val scheduled = message.status == MessageStatus.SCHEDULED
+            val canReact = !scheduled && (
+                message.body.isNotBlank() ||
+                    SmsReactions.mediaNoun(message.body, message.mediaParts()) != null
+                )
             if (canReact) {
                 reactionChoices.forEach { (emoji, label) ->
                     val description = stringResource(label)
@@ -131,24 +136,35 @@ fun MessageMenuBar(
                         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)),
                 )
             }
+            if (scheduled) {
+                MenuIcon(
+                    Icons.Filled.Close,
+                    stringResource(R.string.cancel_scheduled),
+                    metrics,
+                    interactive,
+                    onCancelScheduled,
+                )
+            }
             if (message.status == MessageStatus.FAILED) {
                 MenuIcon(Icons.Filled.Refresh, stringResource(R.string.retry), metrics, interactive, onRetry)
             }
             MenuIcon(Icons.AutoMirrored.Filled.Forward, stringResource(R.string.forward), metrics, interactive, onForward)
-            MenuIcon(
-                Icons.Filled.PushPin,
-                stringResource(if (message.isPinned()) R.string.unpin else R.string.pin),
-                metrics,
-                interactive,
-                onPin,
-            )
-            MenuIcon(
-                Icons.AutoMirrored.Filled.StickyNote2,
-                stringResource(if (message.hasPinNote()) R.string.pin_note else R.string.add_note),
-                metrics,
-                interactive,
-                onNote,
-            )
+            if (!scheduled) {
+                MenuIcon(
+                    Icons.Filled.PushPin,
+                    stringResource(if (message.isPinned()) R.string.unpin else R.string.pin),
+                    metrics,
+                    interactive,
+                    onPin,
+                )
+                MenuIcon(
+                    Icons.AutoMirrored.Filled.StickyNote2,
+                    stringResource(if (message.hasPinNote()) R.string.pin_note else R.string.add_note),
+                    metrics,
+                    interactive,
+                    onNote,
+                )
+            }
             if (canCopy) {
                 MenuIcon(Icons.Filled.ContentCopy, stringResource(R.string.copy_message), metrics, interactive, onCopy)
             }

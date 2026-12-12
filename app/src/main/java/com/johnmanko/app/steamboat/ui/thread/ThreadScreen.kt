@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Quickreply
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -559,6 +560,7 @@ fun ThreadRoute(
                 onRemoveAttachment = viewModel::removeAttachment,
                 onPasteImages = viewModel::attachPasted,
                 onSend = viewModel::send,
+                onSchedule = viewModel::schedule,
                 sendingBlocked = viewModel.blockedAddresses.isNotEmpty(),
                 severalBlocked = viewModel.blockedAddresses.size > 1,
                 onUnblock = { unblockRequest = viewModel.blockedAddresses },
@@ -766,6 +768,11 @@ fun ThreadRoute(
                         val id = pendingBar.id
                         reactionBar = null
                         viewModel.retry(id)
+                    },
+                    onCancelScheduled = {
+                        val id = pendingBar.id
+                        reactionBar = null
+                        viewModel.cancelScheduled(id)
                     },
                     size = menuBarSize,
                 )
@@ -1107,6 +1114,7 @@ private fun Composer(
     onPickReply: (String) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSend: () -> Unit,
+    onSchedule: (Long) -> Unit,
     sendingBlocked: Boolean,
     severalBlocked: Boolean,
     onUnblock: () -> Unit,
@@ -1114,6 +1122,18 @@ private fun Composer(
     onLinkContact: (() -> Unit)? = null,
 ) {
     var repliesOpen by remember { mutableStateOf(false) }
+    var scheduleOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    if (scheduleOpen) {
+        ScheduleMessageDialog(
+            onDismiss = { scheduleOpen = false },
+            onSchedule = { sendAt ->
+                scheduleOpen = false
+                onSchedule(sendAt)
+                if (!canScheduleExactAlarms(context)) requestExactAlarm(context)
+            },
+        )
+    }
     val field = remember { TextFieldState(text) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -1144,7 +1164,6 @@ private fun Composer(
             }
         }
     }
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     fun insert(snippet: String) {
         field.edit {
@@ -1276,9 +1295,19 @@ private fun Composer(
                 shape = RoundedCornerShape(24.dp),
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
             )
+            val canSend = !sendingBlocked && (text.isNotBlank() || attachments.isNotEmpty())
+            IconButton(
+                onClick = { scheduleOpen = true },
+                enabled = canSend,
+            ) {
+                Icon(
+                    Icons.Filled.Schedule,
+                    contentDescription = stringResource(R.string.schedule_send),
+                )
+            }
             IconButton(
                 onClick = onSend,
-                enabled = !sendingBlocked && (text.isNotBlank() || attachments.isNotEmpty()),
+                enabled = canSend,
                 modifier = Modifier.padding(start = 4.dp),
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.send))

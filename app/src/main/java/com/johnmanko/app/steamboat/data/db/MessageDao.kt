@@ -171,6 +171,18 @@ interface MessageDao {
     @Query("UPDATE messages SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String)
 
+    @Query("SELECT * FROM messages WHERE status = :status ORDER BY sendAt ASC")
+    suspend fun withStatus(status: String): List<MessageEntity>
+
+    @Query(
+        """
+        UPDATE messages
+        SET status = :sending, sentAt = :sentAt
+        WHERE id = :id AND status = :scheduled AND sendAt <= :sentAt
+        """,
+    )
+    suspend fun claimScheduled(id: Long, sending: String, scheduled: String, sentAt: Long): Int
+
     @Query("UPDATE messages SET body = '' WHERE providerKey IN (:keys) AND body != ''")
     suspend fun blankBodies(keys: List<String>): Int
 
