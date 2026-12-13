@@ -2,6 +2,8 @@
 
 Steamboat is an Android messaging app.  It's goal is style and simplicity.
 
+The walkthrough of every screen is in the [docs](docs/README.md) folder.
+
 ## Features
 
 - Inbox of one-to-one and group threads, with contact photos and a steamboat mark beside the title.
@@ -16,110 +18,6 @@ Steamboat is an Android messaging app.  It's goal is style and simplicity.
 - Settings for quick replies, location, notifications, themes, and about. About links to the creator, the source repository, and the GPLv3 license.
 
 Steamboat reads whether RCS is registered. Android’s public API does not offer a way to send RCS, so a text message is sent as SMS, and a photo, video, or group message is sent as MMS.
-
-## Screenshots
-
-Each screen uses a different theme.
-
-Inbox, conversations, composing, search, and settings
-
-### Inbox
-
-Steamboat. The icon after Messages is the app-wide notification setting.
-
-<img src="docs/screenshots/inbox.png" alt="Inbox in Steamboat, with the global notification clue beside Messages" width="240">
-
-### Group conversation
-
-Catppuccin Macchiato. Jonah and Maya.
-
-<img src="docs/screenshots/thread-group.png" alt="Jonah and Maya group conversation in Catppuccin Macchiato" width="240">
-
-### Larger group
-
-Dracula. Jonah, Luis, Maya, and Priya.
-
-<img src="docs/screenshots/thread-group-large.png" alt="Four-person group conversation in Dracula" width="240">
-
-### Photo in a thread
-
-Everforest Light Hard Lost. Maya Chen.
-
-<img src="docs/screenshots/thread-photo.png" alt="Maya Chen conversation with a photo in Everforest Light Hard Lost" width="240">
-
-### Photo viewer
-
-Medallion.
-
-<img src="docs/screenshots/photo-viewer.png" alt="Full-screen photo viewer in Medallion" width="240">
-
-### Link in a thread
-
-Amber CRT Retro. Jonah Ellis, with a custom vibrate schedule.
-
-<img src="docs/screenshots/thread-link.png" alt="Jonah Ellis conversation with a link in Amber CRT Retro" width="240">
-
-### Composing a photo and a location
-
-Base2Tone Lake. Luis Ortega. The photo and OpenStreetMap link are in the draft and were not sent.
-
-<img src="docs/screenshots/compose-image-location.png" alt="Composer with a photo and an OpenStreetMap link in Base2Tone Lake" width="240">
-
-### Search
-
-Nordfox. Message excerpts, with the match highlighted.
-
-<img src="docs/screenshots/search.png" alt="Search results for parked in Nordfox" width="240">
-
-### Settings
-
-Atlas.
-
-<img src="docs/screenshots/settings.png" alt="Settings in Atlas" width="240">
-
-### Quick replies
-
-Seafoam Pastel.
-
-<img src="docs/screenshots/quick-replies.png" alt="Quick replies in Seafoam Pastel" width="240">
-
-### Themes
-
-Matrix.
-
-<img src="docs/screenshots/themes.png" alt="Theme list in Matrix" width="240">
-
-### Contacts
-
-Blue Moon Light.
-
-<img src="docs/screenshots/contacts.png" alt="Contacts in Blue Moon Light" width="240">
-
-### Location
-
-Cupcake.
-
-<img src="docs/screenshots/location.png" alt="Location settings in Cupcake" width="240">
-
-### Notifications, silent
-
-Doom One. Silent is on, and sound and vibration are limited to part of the day.
-
-<img src="docs/screenshots/notifications-silent.png" alt="Silent notification settings with hours in Doom One" width="240">
-
-### Notifications, with sound hours
-
-Solarflare Light. Silent is off, sound is selected, and the hours run from 8:00 AM to 11:00 PM.
-
-<img src="docs/screenshots/notifications-hours.png" alt="Non-silent notification settings with hours in Solarflare Light" width="240">
-
-### Conversation notification settings
-
-Synthwave Everything. Maya Chen, with a custom silent setting and the clue under her name.
-
-<img src="docs/screenshots/thread-notifications.png" alt="Per-conversation notification settings in Synthwave Everything" width="240">
-
-
 
 ## Build
 
