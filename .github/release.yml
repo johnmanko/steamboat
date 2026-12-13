@@ -1,5 +1,6 @@
-# Release Please asks GitHub for these notes. Every merged pull request is listed,
-# including ones whose title is not a conventional commit.
+# 1.0.0 has not been released. rc1 is a pre-release, so the notes list every
+# merged pull request from the first one, including titles that are not
+# conventional commits.
 changelog:
   categories:
     - title: Changes
