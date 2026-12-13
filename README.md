@@ -69,6 +69,24 @@ An APK installed from a file is a sideloaded app. Steamboat asks to send and rec
 
 The inbox script writes contacts and threads. The image script copies the wallpapers into the photo library. The file script copies the Dalek voice clip and the kingfisher video into `Download/Steamboat` on the emulator.
 
+## Pull requests
+
+Branch names, commit messages, and pull request titles follow the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification) specification. The scope is the issue number, and a change starts from that issue. The type and the issue number are the same on the branch, on every commit, and in the pull request title.
+
+The type is one of `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, or `revert`.
+
+A branch is `type/123/short-description`, with the description in lowercase words separated by hyphens.
+
+A commit subject and the pull request title are `type(#123): short description`. A breaking change may add `!` before the colon, as in `feat(#123)!: drops the old backup file`. A commit may continue, after a blank line, with a body and footers. The check reads the subject line.
+
+- Branch: `fix/58/renames-menu-item`
+- Commit: `fix(#58): renames menu item`
+- Pull request title: `fix(#58): renames menu item`
+
+Release Please pull requests are the exception. Those keep the branch and title Release Please chooses.
+
+A pull request from any other branch is checked against these names.
+
 ## Thanks
 
 - [Pexels](https://www.pexels.com/) for the test images.
