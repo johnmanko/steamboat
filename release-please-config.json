@@ -7,8 +7,7 @@
       "package-name": "steamboat",
       "include-component-in-tag": false,
       "changelog-path": "CHANGELOG.md",
-      "prerelease": true,
-      "prerelease-type": "rc",
+      "prerelease": false,
       "extra-files": [
         {
           "type": "generic",
