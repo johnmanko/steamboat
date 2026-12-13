@@ -81,6 +81,7 @@ fun MessageBubble(
     linkPreviews: LinkPreviewStore? = null,
     onOpenNote: () -> Unit = {},
     onOpenLinkPreviewSettings: () -> Unit = {},
+    onSaveContact: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val pastel = LocalPastel.current
@@ -154,8 +155,18 @@ fun MessageBubble(
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
-                val images = media.filter { !it.isVideo && !it.isAudio }
+                val cards = media.filter { it.isCard }
+                val images = media.filter { !it.isVideo && !it.isAudio && !it.isCard }
                 val videos = media.filter { it.isVideo }
+                cards.forEach { part ->
+                    MessageMedia(
+                        path = part.path,
+                        mime = part.mime,
+                        tint = ink,
+                        onLongClick = onActions,
+                        onSave = if (message.outgoing) null else ({ onSaveContact(part.path) }),
+                    )
+                }
                 media.filter { it.isAudio }.forEach { part ->
                     MessageMedia(
                         path = part.path,

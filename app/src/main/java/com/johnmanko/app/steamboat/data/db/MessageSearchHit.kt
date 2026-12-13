@@ -1,6 +1,7 @@
 package com.johnmanko.app.steamboat.data.db
 
 import com.johnmanko.app.steamboat.domain.MessageAttachments
+import com.johnmanko.app.steamboat.domain.VCards
 
 data class MessageSearchHit(
     val id: Long,
@@ -25,10 +26,12 @@ data class MessageSearchHit(
         return when {
             mimes.any { it.startsWith("video/") } -> BlankMedia.Video
             mimes.any { it.startsWith("audio/") } -> BlankMedia.Audio
+            mimes.any { it.startsWith("image/") } -> BlankMedia.Photo
+            mimes.any { VCards.isCard(it) } -> BlankMedia.Contact
             mimes.isNotEmpty() || !mediaPath.isNullOrBlank() -> BlankMedia.Photo
             else -> null
         }
     }
 }
 
-enum class BlankMedia { Photo, Video, Audio }
+enum class BlankMedia { Photo, Video, Audio, Contact }

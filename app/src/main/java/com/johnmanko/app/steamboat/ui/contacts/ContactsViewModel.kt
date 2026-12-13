@@ -17,11 +17,14 @@ import kotlinx.coroutines.launch
 
 data class AddedNumber(val matchKey: String, val address: String)
 
-enum class ContactsMode { NewMessage, Link, Add, Forward }
+enum class ContactsMode { NewMessage, Link, Add, Forward, SendCard }
 
-class ContactsViewModel(private val repository: MessagingRepository) : ViewModel() {
+class ContactsViewModel(
+    private val repository: MessagingRepository,
+    people: Boolean = false,
+) : ViewModel() {
     val query = MutableStateFlow("")
-    val contacts = repository.contacts(query).cachedIn(viewModelScope)
+    val contacts = repository.contacts(query, people).cachedIn(viewModelScope)
     var selected by mutableStateOf(emptyList<ContactEntity>())
         private set
     var messageNumber by mutableStateOf<String?>(null)
@@ -66,6 +69,10 @@ class ContactsViewModel(private val repository: MessagingRepository) : ViewModel
 
     fun removeAdded(matchKey: String) {
         added = added.filterNot { it.matchKey == matchKey }
+    }
+
+    fun loadPhones(lookupKey: String, onReady: (List<ContactEntity>) -> Unit) {
+        viewModelScope.launch { onReady(repository.contactPhones(lookupKey)) }
     }
 
     fun toggle(contact: ContactEntity) {
@@ -135,9 +142,10 @@ class ContactsViewModel(private val repository: MessagingRepository) : ViewModel
 }
 
 @Composable
-fun contactsViewModel(repository: MessagingRepository): ContactsViewModel = viewModel(
+fun contactsViewModel(repository: MessagingRepository, people: Boolean = false): ContactsViewModel = viewModel(
     factory = object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = ContactsViewModel(repository) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            ContactsViewModel(repository, people) as T
     },
 )

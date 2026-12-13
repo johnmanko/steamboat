@@ -66,6 +66,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
@@ -202,6 +203,7 @@ fun ThreadRoute(
     onAddPerson: () -> Unit,
     onOpenThread: (Long) -> Unit,
     onForward: (String, List<PendingAttachment>) -> Unit,
+    onAttachContact: () -> Unit = {},
     onOpenLinkPreviewSettings: () -> Unit = {},
 ) {
     val conversation by viewModel.conversation.collectAsStateWithLifecycle()
@@ -237,6 +239,22 @@ fun ThreadRoute(
     val context = LocalContext.current
     val writeContacts = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         if (granted) viewModel.saveContact(contactName)
+        else Toast.makeText(context, R.string.contact_not_saved, Toast.LENGTH_LONG).show()
+    }
+    var cardToSave by remember { mutableStateOf<String?>(null) }
+    fun saveCard(path: String) {
+        viewModel.saveContactCard(path) { saved ->
+            Toast.makeText(
+                context,
+                if (saved) R.string.contact_saved else R.string.contact_not_saved,
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+    val writeCard = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        val path = cardToSave
+        cardToSave = null
+        if (granted && path != null) saveCard(path)
         else Toast.makeText(context, R.string.contact_not_saved, Toast.LENGTH_LONG).show()
     }
     LaunchedEffect(viewModel.contactSaved) {
@@ -552,6 +570,17 @@ fun ThreadRoute(
                                 linkPreviews = linkPreviewStore,
                                 onOpenNote = { noteMessage = message },
                                 onOpenLinkPreviewSettings = onOpenLinkPreviewSettings,
+                                onSaveContact = { path ->
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.WRITE_CONTACTS,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) saveCard(path)
+                                    else {
+                                        cardToSave = path
+                                        writeCard.launch(Manifest.permission.WRITE_CONTACTS)
+                                    }
+                                },
                                 modifier = Modifier
                                     .padding(top = 8.dp)
                                     .onGloballyPositioned { coordinates ->
@@ -606,6 +635,8 @@ fun ThreadRoute(
                 onText = viewModel::onComposerChange,
                 onAttach = { sourceOpen = true },
                 onAttachFile = { pickFiles.launch(MmsMedia.types) },
+                onAttachContact = onAttachContact,
+                onEditCard = viewModel::editContactCard,
                 onPickReply = viewModel::useReply,
                 onRemoveAttachment = viewModel::removeAttachment,
                 onPasteImages = viewModel::attachPasted,
@@ -861,8 +892,8 @@ fun ThreadRoute(
                     },
                     onCopy = {
                         val body = pendingBar.body
-                        val images = pendingBar.mediaParts().filter { !it.isVideo && !it.isAudio }
-                        val copied = copyMessage(context, body, images)
+                        val parts = pendingBar.mediaParts().filter { !it.isVideo && !it.isAudio }
+                        val copied = copyMessage(context, body, parts)
                         reactionBar = null
                         Toast.makeText(
                             context,
@@ -1068,6 +1099,15 @@ fun ThreadRoute(
             },
         )
     }
+    val editor = viewModel.cardEditor
+    if (editor != null) {
+        VCardEditorDialog(
+            fields = editor.fields,
+            editing = editor.path != null,
+            onDismiss = viewModel::dismissCardEditor,
+            onConfirm = viewModel::confirmCardEditor,
+        )
+    }
 }
 
 @Composable
@@ -1162,6 +1202,8 @@ private fun PinnedMessageBar(
         message.body.isNotBlank() -> message.body
         message.mediaParts().any { it.isVideo } -> stringResource(R.string.video)
         message.mediaParts().any { it.isAudio } -> stringResource(R.string.audio)
+        message.mediaParts().any { it.isImage } -> stringResource(R.string.photo)
+        message.mediaParts().any { it.isCard } -> stringResource(R.string.contact_card)
         message.mediaParts().isNotEmpty() || !message.mediaPath.isNullOrBlank() -> stringResource(R.string.photo)
         else -> stringResource(R.string.pinned)
     }
@@ -1396,6 +1438,8 @@ private fun Composer(
     onText: (String) -> Unit,
     onAttach: () -> Unit,
     onAttachFile: () -> Unit,
+    onAttachContact: () -> Unit,
+    onEditCard: (String) -> Unit,
     onPasteImages: (List<Uri>) -> Unit,
     onPickReply: (String) -> Unit,
     onRemoveAttachment: (String) -> Unit,
@@ -1486,7 +1530,16 @@ private fun Composer(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(attachments, key = { it.path }) { item ->
                     Box {
-                        MessageMedia(path = item.path, mime = item.mime, compact = true)
+                        MessageMedia(
+                            path = item.path,
+                            mime = item.mime,
+                            compact = true,
+                            onEdit = if (item.isCard) {
+                                { onEditCard(item.path) }
+                            } else {
+                                null
+                            },
+                        )
                         IconButton(
                             onClick = { onRemoveAttachment(item.path) },
                             modifier = Modifier.align(Alignment.TopEnd).size(32.dp),
@@ -1512,6 +1565,12 @@ private fun Composer(
                 Icon(
                     Icons.Filled.AttachFile,
                     contentDescription = stringResource(R.string.attach_file),
+                )
+            }
+            IconButton(onClick = onAttachContact) {
+                Icon(
+                    Icons.Filled.ContactPage,
+                    contentDescription = stringResource(R.string.attach_contact),
                 )
             }
             Box {
@@ -1625,9 +1684,12 @@ private suspend fun LazyListState.revealLatest() {
     }
 }
 
-private fun copyMessage(context: Context, body: String, images: List<PendingAttachment>): Boolean {
-    val text = body.takeIf { it.isNotBlank() }
-    val uris = images.mapNotNull { part ->
+private fun copyMessage(context: Context, body: String, parts: List<PendingAttachment>): Boolean {
+    val cardText = parts.filter { it.isCard }.mapNotNull { part ->
+        runCatching { File(part.path).readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+    val text = listOfNotNull(body.takeIf { it.isNotBlank() }).plus(cardText).joinToString("\n").ifBlank { null }
+    val uris = parts.filter { it.isImage }.mapNotNull { part ->
         val file = File(part.path)
         if (!file.isFile) return@mapNotNull null
         runCatching {

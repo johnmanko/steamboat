@@ -17,6 +17,8 @@ import com.johnmanko.app.steamboat.di.ComposerDraft
 import com.johnmanko.app.steamboat.di.OpenRequestBus
 import com.johnmanko.app.steamboat.domain.MessageAttachments
 import com.johnmanko.app.steamboat.domain.PendingAttachment
+import com.johnmanko.app.steamboat.domain.VCardDraft
+import com.johnmanko.app.steamboat.domain.VCardField
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,6 +28,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+data class CardEditor(
+    val path: String?,
+    val fields: List<VCardField>,
+    val lookupKey: String?,
+)
 
 class ThreadViewModel(
     private val conversationId: Long,
@@ -52,6 +60,8 @@ class ThreadViewModel(
         private set
     var attachments by mutableStateOf<List<PendingAttachment>>(emptyList())
         private set
+    var cardEditor by mutableStateOf<CardEditor?>(null)
+        private set
     var imagesLeftOff by mutableStateOf(0)
         private set
     var filesRejected by mutableStateOf(0)
@@ -71,6 +81,11 @@ class ThreadViewModel(
         viewModelScope.launch {
             navigator.composeRequests.collect { id ->
                 if (id == conversationId) keyboardRequest += 1
+            }
+        }
+        viewModelScope.launch {
+            navigator.contactCards.collect { (id, lookupKey) ->
+                if (id == conversationId) beginContactCard(lookupKey)
             }
         }
         navigator.takeDraft(conversationId)?.let {
@@ -167,6 +182,52 @@ class ThreadViewModel(
 
     fun clearFilesRejected() {
         filesRejected = 0
+    }
+
+    fun beginContactCard(lookupKey: String) {
+        if (lookupKey.isBlank()) return
+        viewModelScope.launch {
+            val draft = repository.newContactCard(lookupKey) ?: return@launch
+            if (draft.fields.isEmpty()) return@launch
+            cardEditor = CardEditor(path = null, fields = draft.fields, lookupKey = draft.lookupKey)
+        }
+    }
+
+    fun editContactCard(path: String) {
+        viewModelScope.launch {
+            val draft = repository.editContactCard(path) ?: return@launch
+            cardEditor = CardEditor(path = path, fields = draft.fields, lookupKey = draft.lookupKey)
+        }
+    }
+
+    fun dismissCardEditor() {
+        cardEditor = null
+    }
+
+    fun confirmCardEditor(fields: List<VCardField>) {
+        val editor = cardEditor ?: return
+        val draft = VCardDraft(editor.lookupKey, fields)
+        val replacing = editor.path
+        cardEditor = null
+        viewModelScope.launch {
+            if (replacing == null) {
+                val before = attachments.size
+                val batch = repository.attachContactCard(attachments, draft)
+                attachments = batch.attachments
+                if (batch.skipped > 0) imagesLeftOff += 1
+                if (batch.attachments.size != before) scheduleDraftSave()
+            } else {
+                val updated = repository.replaceContactCard(replacing, draft) ?: return@launch
+                attachments = attachments.map { if (it.path == replacing) updated else it }
+                scheduleDraftSave()
+            }
+        }
+    }
+
+    fun saveContactCard(path: String, onFinished: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            onFinished(repository.saveContactCard(path))
+        }
     }
 
     fun attachFiles(uris: List<Uri>) {

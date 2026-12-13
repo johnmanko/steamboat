@@ -52,6 +52,8 @@ class MessageStore(private val database: SteamboatDatabase) {
 
     fun observeAllMemberFaces() = members.observeFaces()
 
+    suspend fun phonesFor(lookupKey: String): List<ContactEntity> = contacts.phones(lookupKey)
+
     suspend fun memberAddresses(conversationId: Long): List<String> =
         members.list(conversationId).map { it.address }
 
@@ -65,6 +67,10 @@ class MessageStore(private val database: SteamboatDatabase) {
     fun contactPaging() = contacts.paging()
 
     fun searchContacts(query: String, digits: String) = contacts.search(query, digits)
+
+    fun peoplePaging() = contacts.people()
+
+    fun searchPeople(query: String, digits: String) = contacts.searchPeople(query, digits)
 
     suspend fun contactByMatchKey(matchKey: String) = contacts.findByMatchKey(matchKey)
 

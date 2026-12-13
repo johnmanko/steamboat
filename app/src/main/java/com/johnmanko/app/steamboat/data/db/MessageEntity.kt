@@ -6,6 +6,7 @@ import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import com.johnmanko.app.steamboat.domain.MessageAttachments
 import com.johnmanko.app.steamboat.domain.PendingAttachment
+import com.johnmanko.app.steamboat.domain.VCards
 
 @Entity(
     tableName = "messages",
@@ -53,11 +54,16 @@ data class MessageEntity(
         return listOf(PendingAttachment(path, mediaMime ?: "image/jpeg"))
     }
 
-    fun listSnippet(): String = when {
-        body.isNotBlank() -> body
-        mediaParts().any { it.isVideo } || mediaMime?.startsWith("video/") == true -> "Video"
-        mediaParts().any { it.isAudio } || mediaMime?.startsWith("audio/") == true -> "Audio"
-        mediaParts().isNotEmpty() || !mediaPath.isNullOrBlank() -> "Photo"
-        else -> ""
+    fun listSnippet(): String {
+        if (body.isNotBlank()) return body
+        val parts = mediaParts()
+        return when {
+            parts.any { it.isVideo } || mediaMime?.startsWith("video/") == true -> "Video"
+            parts.any { it.isAudio } || mediaMime?.startsWith("audio/") == true -> "Audio"
+            parts.any { it.isImage } || mediaMime?.startsWith("image/") == true -> "Photo"
+            parts.any { it.isCard } || VCards.isCard(mediaMime) -> "Contact"
+            parts.isNotEmpty() || !mediaPath.isNullOrBlank() -> "Photo"
+            else -> ""
+        }
     }
 }

@@ -111,6 +111,7 @@ import com.johnmanko.app.steamboat.data.db.ConversationEntity
 import com.johnmanko.app.steamboat.data.db.ConversationMemberEntity
 import com.johnmanko.app.steamboat.data.prefs.NotificationPreferences
 import com.johnmanko.app.steamboat.domain.AlertPolicy
+import com.johnmanko.app.steamboat.domain.MessageAttachments
 import com.johnmanko.app.steamboat.ui.notify.alertClueLabel
 import com.johnmanko.app.steamboat.ui.notify.alertIcon
 import com.johnmanko.app.steamboat.data.db.BlankMedia
@@ -826,11 +827,13 @@ private fun MessageHitRow(
     val photo = stringResource(R.string.photo)
     val video = stringResource(R.string.video)
     val audio = stringResource(R.string.audio)
-    val preview = remember(hit.body, hit.note, hit.mediaPath, hit.mediaMime, hit.attachments, query, photo, video, audio) {
+    val contact = stringResource(R.string.contact_card)
+    val preview = remember(hit.body, hit.note, hit.mediaPath, hit.mediaMime, hit.attachments, query, photo, video, audio, contact) {
         val label = when (hit.blankMedia()) {
             BlankMedia.Photo -> photo
             BlankMedia.Video -> video
             BlankMedia.Audio -> audio
+            BlankMedia.Contact -> contact
             null -> null
         }
         searchPreview(hit.body, hit.note, query, label)
@@ -1043,7 +1046,7 @@ private fun ConversationRow(
                 text = if (draft) {
                     stringResource(
                         R.string.draft_snippet,
-                        conversation.draftBody.ifBlank { stringResource(R.string.photo) },
+                        conversation.draftBody.ifBlank { draftAttachmentLabel(conversation.draftAttachments) },
                     )
                 } else {
                     conversation.snippet
@@ -1137,6 +1140,20 @@ private fun Context.findActivity(): ComponentActivity {
         current = current.baseContext
     }
     error("Inbox is not hosted by an activity")
+}
+
+@Composable
+private fun draftAttachmentLabel(stored: String): String {
+    val parts = MessageAttachments.decode(stored)
+    return stringResource(
+        when {
+            parts.any { it.isVideo } -> R.string.video
+            parts.any { it.isAudio } -> R.string.audio
+            parts.any { it.isImage } -> R.string.photo
+            parts.any { it.isCard } -> R.string.contact_card
+            else -> R.string.photo
+        },
+    )
 }
 
 private fun missingPermissions(context: Context): List<String> {

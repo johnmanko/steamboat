@@ -11,9 +11,11 @@ import android.os.Looper
 import android.os.StrictMode
 import android.provider.Telephony
 import android.util.Log
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.johnmanko.app.steamboat.di.AppGraph
 import com.johnmanko.app.steamboat.notify.Notify
+import com.johnmanko.app.steamboat.sms.ShareIntents
 import com.johnmanko.app.steamboat.sms.SmsIntents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /**
  * Pastel SMS client. Threads are stored in Room and paged, so opening a long
@@ -109,11 +112,25 @@ class SteamboatApp : Application() {
             graph.navigator.open(requested, null)
             return
         }
-        val address = SmsIntents.recipient(intent) ?: return
-        val draft = SmsIntents.body(intent)
+        val address = SmsIntents.recipient(intent)
+        if (address != null) {
+            val draft = SmsIntents.body(intent)
+            appScope.launch {
+                val id = graph.repository.openConversation(address)
+                graph.navigator.open(id, draft, compose = true)
+            }
+            return
+        }
+        if (!ShareIntents.isShare(intent)) return
         appScope.launch {
-            val id = graph.repository.openConversation(address)
-            graph.navigator.open(id, draft, compose = true)
+            val staged = graph.repository.stageShared(intent)
+            if (staged == null) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@SteamboatApp, R.string.file_not_supported, Toast.LENGTH_LONG).show()
+                }
+                return@launch
+            }
+            graph.navigator.stageShare(listOf(staged))
         }
     }
 }

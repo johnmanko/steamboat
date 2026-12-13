@@ -8,14 +8,17 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.di.AppGraph
 import com.johnmanko.app.steamboat.ui.contacts.ContactsMode
 import com.johnmanko.app.steamboat.ui.contacts.ContactsRoute
@@ -39,6 +42,13 @@ fun SteamboatNavHost(graph: AppGraph) {
     val nav = rememberNavController()
     val scope = rememberCoroutineScope()
     val requested by graph.navigator.conversationId.collectAsStateWithLifecycle()
+    val shareNonce by graph.navigator.shareNonce.collectAsStateWithLifecycle()
+    LaunchedEffect(shareNonce) {
+        if (shareNonce == 0) return@LaunchedEffect
+        nav.navigate("contacts/forward") {
+            launchSingleTop = true
+        }
+    }
     LaunchedEffect(requested) {
         val id = requested ?: return@LaunchedEffect
         val compose = if (graph.navigator.takeCompose()) "?compose=true" else ""
@@ -168,22 +178,45 @@ fun SteamboatNavHost(graph: AppGraph) {
                     graph.navigator.stageForward(text, media)
                     nav.navigate("contacts/forward")
                 },
+                onAttachContact = { nav.navigate("contacts/card/$id") },
                 onOpenLinkPreviewSettings = { nav.navigate("link-previews") },
             )
         }
         composable("contacts/forward") {
-            val draft = remember { graph.navigator.takeForward() }
+            val nonce by graph.navigator.shareNonce.collectAsStateWithLifecycle()
+            var draft by remember { mutableStateOf(graph.navigator.takeForward()) }
+            LaunchedEffect(nonce) {
+                if (nonce == 0) return@LaunchedEffect
+                val next = graph.navigator.takeForward()
+                if (next.text.isBlank() && next.media.isEmpty()) return@LaunchedEffect
+                val previous = draft
+                draft = next
+                if (previous.owned) {
+                    previous.media.forEach { graph.repository.discardAttachment(it) }
+                }
+            }
             ContactsRoute(
                 mode = ContactsMode.Forward,
                 conversationId = null,
-                viewModel = contactsViewModel(graph.repository),
-                onBack = { nav.popBackStack() },
+                viewModel = contactsViewModel(graph.repository, people = true),
+                titleRes = if (draft.owned) R.string.send_to else null,
+                onBack = {
+                    if (draft.owned) {
+                        scope.launch { draft.media.forEach { graph.repository.discardAttachment(it) } }
+                    }
+                    nav.popBackStack()
+                },
                 onOpenThread = { opened ->
                     scope.launch {
                         val copies = graph.repository.copyAttachments(draft.media)
-                        graph.navigator.stageDraft(opened, draft.copy(media = copies))
+                        if (draft.owned) draft.media.forEach { graph.repository.discardAttachment(it) }
+                        graph.navigator.stageDraft(opened, draft.copy(media = copies, owned = false))
                         nav.navigate("thread/$opened?compose=true") {
-                            popUpTo("contacts/forward") { inclusive = true }
+                            if (draft.owned) {
+                                popUpTo("inbox")
+                            } else {
+                                popUpTo("contacts/forward") { inclusive = true }
+                            }
                             launchSingleTop = true
                         }
                     }
@@ -191,11 +224,29 @@ fun SteamboatNavHost(graph: AppGraph) {
                 onLinked = {},
             )
         }
+        composable(
+            route = "contacts/card/{conversationId}",
+            arguments = listOf(navArgument("conversationId") { type = NavType.LongType }),
+        ) { entry ->
+            val id = entry.arguments?.getLong("conversationId") ?: return@composable
+            ContactsRoute(
+                mode = ContactsMode.SendCard,
+                conversationId = id,
+                viewModel = contactsViewModel(graph.repository, people = true),
+                onBack = { nav.popBackStack() },
+                onOpenThread = {},
+                onLinked = {},
+                onCardPicked = { lookupKey ->
+                    graph.navigator.stageContactCard(id, lookupKey)
+                    nav.popBackStack()
+                },
+            )
+        }
         composable("contacts/new") {
             ContactsRoute(
                 mode = ContactsMode.NewMessage,
                 conversationId = null,
-                viewModel = contactsViewModel(graph.repository),
+                viewModel = contactsViewModel(graph.repository, people = true),
                 onBack = { nav.popBackStack() },
                 onOpenThread = { id ->
                     nav.navigate("thread/$id?compose=true") { popUpTo("inbox") }
