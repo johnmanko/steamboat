@@ -1,0 +1,7 @@
+# Release Please asks GitHub for these notes. Every merged pull request is listed,
+# including ones whose title is not a conventional commit.
+changelog:
+  categories:
+    - title: Changes
+      labels:
+        - "*"
