@@ -2,14 +2,17 @@ package com.johnmanko.app.steamboat.data.repo
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.paging.Pager
 import androidx.paging.PagingData
 import com.johnmanko.app.steamboat.BuildConfig
 import com.johnmanko.app.steamboat.R
+import com.johnmanko.app.steamboat.data.contacts.ContactDetails
 import com.johnmanko.app.steamboat.data.contacts.ContactSync
 import com.johnmanko.app.steamboat.data.prefs.QuickReplies
 import com.johnmanko.app.steamboat.data.db.ContactEntity
@@ -38,6 +41,13 @@ import com.johnmanko.app.steamboat.domain.MmsMedia
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.domain.PendingAttachment
 import com.johnmanko.app.steamboat.domain.PhoneNumbers
+import com.johnmanko.app.steamboat.domain.VCardDetail
+import com.johnmanko.app.steamboat.domain.VCardDraft
+import com.johnmanko.app.steamboat.domain.VCardField
+import com.johnmanko.app.steamboat.domain.VCardKind
+import com.johnmanko.app.steamboat.domain.VCards
+import com.johnmanko.app.steamboat.domain.fields
+import com.johnmanko.app.steamboat.sms.ShareIntents
 import com.johnmanko.app.steamboat.domain.ReactionAction
 import com.johnmanko.app.steamboat.domain.SmsReactions
 import com.johnmanko.app.steamboat.notify.ActiveConversation
@@ -73,6 +83,7 @@ class MessagingRepository(
     private val alarms = SendScheduler(context)
     private val mmsArchive = MmsArchive(context)
     private val mmsBudget = MmsBudget(context)
+    private val contactDetails = ContactDetails(context)
     private val phoneMessages = PhoneMessages(context)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -84,13 +95,18 @@ class MessagingRepository(
             }.flow
         }
 
+    suspend fun contactPhones(lookupKey: String): List<ContactEntity> =
+        withContext(Dispatchers.IO) { store.phonesFor(lookupKey) }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun contacts(query: Flow<String>): Flow<PagingData<ContactEntity>> =
+    fun contacts(query: Flow<String>, people: Boolean = false): Flow<PagingData<ContactEntity>> =
         query.flatMapLatest { raw ->
             Pager(PagingConfigs.lists) {
                 val pattern = PhoneNumbers.likePattern(raw)
                 if (pattern.isEmpty()) {
-                    store.contactPaging()
+                    if (people) store.peoplePaging() else store.contactPaging()
+                } else if (people) {
+                    store.searchPeople(pattern, PhoneNumbers.digits(raw))
                 } else {
                     store.searchContacts(pattern, PhoneNumbers.digits(raw))
                 }
@@ -332,6 +348,55 @@ class MessagingRepository(
 
     suspend fun stageAttachment(uri: Uri): PendingAttachment = withContext(Dispatchers.IO) {
         attachments.stage(uri)
+    }
+
+    /** Copies a file shared from another app when the message can carry that type. */
+    suspend fun stageShared(intent: Intent): PendingAttachment? = withContext(Dispatchers.IO) {
+        val uri = ShareIntents.stream(intent) ?: return@withContext null
+        val resolverType = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        val mime = ShareIntents.mime(intent.type, resolverType, displayName(uri)) ?: return@withContext null
+        runCatching { attachments.stage(uri, mime) }.getOrNull()
+    }
+
+    /** Name and primary number start selected. Every other fact on the contact is available. */
+    suspend fun newContactCard(lookupKey: String): VCardDraft? = withContext(Dispatchers.IO) {
+        contactDetails.load(lookupKey)?.withDefaults() ?: phonesFallback(lookupKey)?.withDefaults()
+    }
+
+    /** Reopens a card that is already attached, including facts that were left off. */
+    suspend fun editContactCard(path: String): VCardDraft? = withContext(Dispatchers.IO) {
+        val text = runCatching { File(path).readText() }.getOrNull() ?: return@withContext null
+        val card = VCards.read(text) ?: return@withContext null
+        val source = card.lookupKey?.let { contactDetails.load(it) }
+        if (source == null) VCardDraft(card.lookupKey, card.fields()) else source.matching(card)
+    }
+
+    suspend fun attachContactCard(existing: List<PendingAttachment>, draft: VCardDraft): AttachmentBatch =
+        withContext(Dispatchers.IO) {
+            val pending = writeCard(draft) ?: return@withContext AttachmentBatch(existing, 0)
+            val used = existing.sumOf { File(it.path).length() }
+            if (MessageAttachments.fits(used, File(pending.path).length(), mmsBudget.maxBytes())) {
+                AttachmentBatch(existing + pending, 0)
+            } else {
+                attachments.discard(pending)
+                AttachmentBatch(existing, 1)
+            }
+        }
+
+    suspend fun replaceContactCard(path: String, draft: VCardDraft): PendingAttachment? =
+        withContext(Dispatchers.IO) {
+            val pending = writeCard(draft) ?: return@withContext null
+            attachments.discard(PendingAttachment(path, VCards.MIME))
+            pending
+        }
+
+    /** Writes an incoming contact card into the device contacts. */
+    suspend fun saveContactCard(path: String): Boolean = withContext(Dispatchers.IO) {
+        val text = runCatching { File(path).readText() }.getOrNull() ?: return@withContext false
+        val card = VCards.read(text) ?: return@withContext false
+        if (!contactSync.insert(card)) return@withContext false
+        syncContacts()
+        true
     }
 
     suspend fun addFiles(existing: List<PendingAttachment>, uris: List<Uri>): FileBatch =
@@ -849,6 +914,46 @@ class MessagingRepository(
         val skipped: Int,
         val rejected: Int,
     )
+
+    private fun displayName(uri: Uri): String? = runCatching {
+        val cursor = context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        ) ?: return uri.lastPathSegment
+        cursor.use {
+            if (!it.moveToFirst()) return uri.lastPathSegment
+            return it.getString(0) ?: uri.lastPathSegment
+        }
+    }.getOrElse { uri.lastPathSegment }
+
+    private fun writeCard(draft: VCardDraft): PendingAttachment? {
+        val card = draft.toCard()
+        val empty = card.name.isBlank() && card.phones.isEmpty() && card.emails.isEmpty() &&
+            card.addresses.isEmpty() && card.websites.isEmpty() && card.dates.isEmpty() && card.note.isBlank()
+        if (empty) return null
+        val path = attachments.save(VCards.write(card).toByteArray(Charsets.UTF_8), VCards.MIME)
+        return PendingAttachment(path, VCards.MIME)
+    }
+
+    private suspend fun phonesFallback(lookupKey: String): VCardDraft? {
+        val rows = store.phonesFor(lookupKey)
+        if (rows.isEmpty()) return null
+        val fields = ArrayList<VCardField>()
+        val name = rows.first().displayName
+        if (name.isNotBlank()) fields += VCardField("Name", VCardDetail.Name(name), selected = false)
+        rows.forEachIndexed { index, row ->
+            fields += VCardField(
+                label = "Phone",
+                detail = VCardDetail.Phone(row.phoneNumber, VCardKind.OTHER),
+                selected = false,
+                primary = index == 0,
+            )
+        }
+        return VCardDraft(lookupKey, fields)
+    }
 
     private companion object {
         const val TAG = "Steamboat"

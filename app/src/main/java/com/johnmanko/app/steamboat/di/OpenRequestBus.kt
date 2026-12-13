@@ -12,6 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
 data class ComposerDraft(
     val text: String = "",
     val media: List<PendingAttachment> = emptyList(),
+    /** True when these files belong to this draft and should be deleted if it is abandoned. */
+    val owned: Boolean = false,
 )
 
 class OpenRequestBus {
@@ -22,6 +24,10 @@ class OpenRequestBus {
     val draftReady: SharedFlow<Long> = _draftReady.asSharedFlow()
     private val _composeRequests = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val composeRequests: SharedFlow<Long> = _composeRequests.asSharedFlow()
+    private val _shareNonce = MutableStateFlow(0)
+    val shareNonce: StateFlow<Int> = _shareNonce.asStateFlow()
+    private val _contactCards = MutableSharedFlow<Pair<Long, String>>(extraBufferCapacity = 1)
+    val contactCards: SharedFlow<Pair<Long, String>> = _contactCards.asSharedFlow()
     private var forward: ComposerDraft? = null
     private var composeOnOpen = false
 
@@ -41,6 +47,17 @@ class OpenRequestBus {
 
     fun stageForward(text: String, media: List<PendingAttachment>) {
         forward = ComposerDraft(text = text, media = media)
+    }
+
+    /** A file shared in from another app. The user still picks who receives it. */
+    fun stageShare(media: List<PendingAttachment>) {
+        if (media.isEmpty()) return
+        forward = ComposerDraft(media = media, owned = true)
+        _shareNonce.value += 1
+    }
+
+    fun stageContactCard(conversationId: Long, lookupKey: String) {
+        _contactCards.tryEmit(conversationId to lookupKey)
     }
 
     fun takeForward(): ComposerDraft {

@@ -20,6 +20,8 @@ class MmsMediaTest {
         assertTrue(MmsMedia.accepts("audio/ogg"))
         assertTrue(MmsMedia.accepts("audio/amr"))
         assertTrue(MmsMedia.accepts("application/ogg"))
+        assertTrue(MmsMedia.accepts("text/x-vcard"))
+        assertTrue(MmsMedia.accepts("text/vcard"))
     }
 
     @Test

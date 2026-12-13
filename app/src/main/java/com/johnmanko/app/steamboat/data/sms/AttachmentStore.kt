@@ -8,15 +8,18 @@ import java.io.File
 import java.util.UUID
 
 class AttachmentStore(private val context: Context) {
-    fun stage(uri: Uri): PendingAttachment {
-        val mime = MmsMedia.normalize(context.contentResolver.getType(uri)) ?: "image/jpeg"
+    fun stage(uri: Uri, mime: String? = null): PendingAttachment {
+        val declared = MmsMedia.normalize(mime)?.takeIf(MmsMedia::accepts)
+        val resolved = declared
+            ?: MmsMedia.normalize(context.contentResolver.getType(uri))?.takeIf(MmsMedia::accepts)
+            ?: if (mime == null) "image/jpeg" else throw IllegalArgumentException(mime)
         val dir = File(context.filesDir, "media").apply { mkdirs() }
-        val file = File(dir, "${UUID.randomUUID()}.${extension(mime)}")
+        val file = File(dir, "${UUID.randomUUID()}.${extension(resolved)}")
         context.contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Could not read the selected file" }
             file.outputStream().use { input.copyTo(it) }
         }
-        return PendingAttachment(path = file.absolutePath, mime = mime)
+        return PendingAttachment(path = file.absolutePath, mime = resolved)
     }
 
     fun save(bytes: ByteArray, mime: String?): String {
@@ -54,6 +57,7 @@ class AttachmentStore(private val context: Context) {
         mime == "audio/aac" -> "aac"
         mime == "audio/3gpp" -> "3gp"
         mime.startsWith("audio/") -> "ogg"
+        mime == "text/x-vcard" || mime == "text/vcard" -> "vcf"
         mime == "image/png" -> "png"
         mime == "image/gif" -> "gif"
         mime == "image/webp" -> "webp"

@@ -78,8 +78,9 @@ fun MessageMenuBar(
     interactive: Boolean = true,
 ) {
     val metrics = size.metrics()
-    val images = message.mediaParts().filter { !it.isVideo && !it.isAudio }
-    val canCopy = message.body.isNotBlank() || images.isNotEmpty()
+    val parts = message.mediaParts()
+    val images = parts.filter { !it.isVideo && !it.isAudio && !it.isCard }
+    val canCopy = message.body.isNotBlank() || images.isNotEmpty() || parts.any { it.isCard }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(metrics.corner),

@@ -8,20 +8,30 @@ import android.provider.ContactsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +81,7 @@ import com.johnmanko.app.steamboat.ui.format.formatPhone
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,6 +92,8 @@ fun ContactsRoute(
     onBack: () -> Unit,
     onOpenThread: (Long) -> Unit,
     onLinked: () -> Unit,
+    onCardPicked: (String) -> Unit = {},
+    titleRes: Int? = null,
 ) {
     val contacts = viewModel.contacts.collectAsLazyPagingItems()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -119,6 +133,8 @@ fun ContactsRoute(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val choosingRecipient = mode == ContactsMode.NewMessage || mode == ContactsMode.Forward
+    val byName = mode == ContactsMode.SendCard || choosingRecipient
+    var numberPicker by remember { mutableStateOf<List<ContactEntity>?>(null) }
     var unblockRequest by remember { mutableStateOf<List<String>?>(null) }
     fun askUnblock(number: String) {
         unblockRequest = listOf(number)
@@ -133,11 +149,12 @@ fun ContactsRoute(
                 title = {
                     Text(
                         stringResource(
-                            when (mode) {
+                            titleRes ?: when (mode) {
                                 ContactsMode.Link -> R.string.link_title
                                 ContactsMode.Add -> R.string.add_person
                                 ContactsMode.Forward -> R.string.forward
                                 ContactsMode.NewMessage -> R.string.contacts_title
+                                ContactsMode.SendCard -> R.string.send_contact
                             },
                         ),
                     )
@@ -276,19 +293,23 @@ fun ContactsRoute(
                             contentType = contacts.itemContentType { "contact" },
                         ) { index ->
                             val contact = contacts[index] ?: return@items
-                            if (choosingRecipient && viewModel.selected.any { it.matchKey == contact.matchKey }) {
+                            if (!byName && choosingRecipient && viewModel.selected.any { it.matchKey == contact.matchKey }) {
                                 return@items
                             }
                             val picked = viewModel.selected.any { it.matchKey == contact.matchKey }
-                            val blocked = choosingRecipient && contact.matchKey in viewModel.blockedKeys
+                            val blocked = !byName && choosingRecipient && contact.matchKey in viewModel.blockedKeys
                             ContactRow(
                                 contact = contact,
-                                selected = picked && choosingRecipient,
+                                selected = picked && choosingRecipient && !byName,
                                 blocked = blocked,
+                                showNumber = !byName,
                                 onUnblock = { askUnblock(contact.phoneNumber) },
                             ) {
                                 when (mode) {
-                                    ContactsMode.NewMessage, ContactsMode.Forward -> viewModel.toggle(contact)
+                                    ContactsMode.NewMessage, ContactsMode.Forward ->
+                                        viewModel.loadPhones(contact.lookupKey) { phones ->
+                                            if (phones.isNotEmpty()) numberPicker = phones
+                                        }
                                     ContactsMode.Link -> {
                                         val id = conversationId ?: return@ContactRow
                                         viewModel.link(id, contact, onLinked)
@@ -297,6 +318,7 @@ fun ContactsRoute(
                                         val id = conversationId ?: return@ContactRow
                                         viewModel.add(id, contact, onOpenThread)
                                     }
+                                    ContactsMode.SendCard -> onCardPicked(contact.lookupKey)
                                 }
                             }
                         }
@@ -304,6 +326,25 @@ fun ContactsRoute(
                 }
             }
         }
+    }
+    val picking = numberPicker
+    if (picking != null) {
+        NumberPickerDialog(
+            name = picking.first().displayName,
+            phones = picking,
+            selectedKeys = viewModel.selected.map { it.matchKey }.toSet(),
+            blockedKeys = viewModel.blockedKeys,
+            onDismiss = { numberPicker = null },
+            onPick = { phone ->
+                if (phone.matchKey in viewModel.blockedKeys) {
+                    askUnblock(phone.phoneNumber)
+                } else {
+                    viewModel.toggle(phone)
+                    numberPicker = null
+                }
+            },
+            onUnblock = { askUnblock(it) },
+        )
     }
     UnblockNumberDialog(
         addresses = unblockRequest,
@@ -329,17 +370,18 @@ private fun ContactRow(
     selected: Boolean,
     blocked: Boolean,
     onUnblock: () -> Unit,
+    showNumber: Boolean = true,
     onClick: () -> Unit,
 ) {
     val resources = LocalContext.current.resources
-    val kind = phoneKind(resources, contact.phoneType, contact.phoneLabel)
+    val kind = if (showNumber) phoneKind(resources, contact.phoneType, contact.phoneLabel) else null
     SelectableRow(
         title = contact.displayName,
-        subtitle = formatPhone(contact.phoneNumber),
+        subtitle = if (showNumber) formatPhone(contact.phoneNumber) else null,
         kind = kind,
-        avatarKey = contact.matchKey,
+        avatarKey = if (showNumber) contact.matchKey else contact.lookupKey,
         photoUri = contact.photoUri,
-        phone = contact.phoneNumber,
+        phone = if (showNumber) contact.phoneNumber else "",
         selected = selected,
         blocked = blocked,
         onUnblock = onUnblock,
@@ -441,6 +483,152 @@ private fun PhoneKindPill(kind: PhoneKind) {
                 color = color,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+@Composable
+private fun NumberPickerDialog(
+    name: String,
+    phones: List<ContactEntity>,
+    selectedKeys: Set<String>,
+    blockedKeys: Set<String>,
+    onDismiss: () -> Unit,
+    onPick: (ContactEntity) -> Unit,
+    onUnblock: (String) -> Unit,
+) {
+    val resources = LocalContext.current.resources
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.widthIn(min = 280.dp, max = 400.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+        ) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = name,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 12.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.cancel),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.choose_number),
+                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    phones.forEach { phone ->
+                        val selected = phone.matchKey in selectedKeys
+                        val blocked = phone.matchKey in blockedKeys
+                        val kind = phoneKind(resources, phone.phoneType, phone.phoneLabel)
+                        val shape = RoundedCornerShape(18.dp)
+                        val tint = when {
+                            blocked -> MaterialTheme.colorScheme.onSurfaceVariant
+                            selected -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                    },
+                                    shape = shape,
+                                )
+                                .background(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = if (selected) 0.16f else 0.08f),
+                                )
+                                .clickable {
+                                    if (blocked) onUnblock(phone.phoneNumber) else onPick(phone)
+                                }
+                                .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(tint.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = kind?.icon ?: Icons.Filled.Call,
+                                    contentDescription = null,
+                                    tint = tint,
+                                )
+                            }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(
+                                    text = if (phone.phoneType >= 0) {
+                                        ContactsContract.CommonDataKinds.Phone.getTypeLabel(
+                                            resources,
+                                            phone.phoneType,
+                                            phone.phoneLabel,
+                                        ).toString()
+                                    } else {
+                                        stringResource(R.string.contact_card)
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = formatPhone(phone.phoneNumber),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (blocked) {
+                                IconButton(onClick = { onUnblock(phone.phoneNumber) }) {
+                                    Icon(
+                                        Icons.Filled.LockOpen,
+                                        contentDescription = stringResource(R.string.unblock),
+                                    )
+                                }
+                            } else if (selected) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = stringResource(R.string.theme_selected),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -71,6 +71,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.media.PhoneGallery
 import com.johnmanko.app.steamboat.domain.PendingAttachment
+import com.johnmanko.app.steamboat.domain.VCards
 import java.io.File
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -91,7 +92,20 @@ fun MessageMedia(
     onAudioExpanded: ((Boolean) -> Unit)? = null,
     onTap: (() -> Unit)? = null,
     openRequest: Int = 0,
+    onSave: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
 ) {
+    if (VCards.isCard(mime)) {
+        ContactCard(
+            path = path,
+            compact = compact,
+            onLongClick = onLongClick,
+            onClick = onEdit,
+            onSave = onSave,
+            modifier = modifier,
+        )
+        return
+    }
     if (mime?.startsWith("audio/") == true) {
         AudioClip(
             path = path,

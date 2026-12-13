@@ -1,6 +1,7 @@
 package com.johnmanko.app.steamboat.data.sms
 
 import com.johnmanko.app.steamboat.data.sample.SampleAudio
+import com.johnmanko.app.steamboat.domain.VCards
 import java.io.ByteArrayOutputStream
 import java.io.File
 import org.junit.Assert.assertArrayEquals
@@ -127,6 +128,37 @@ class MmsPduTest {
         assertTrue(text.contains("image/jpeg"))
         assertTrue(text.contains("image/png"))
         assertTrue(text.contains("Hi"))
+    }
+
+    @Test
+    fun aContactCardRoundTripsAndAShortTypeIsRecognized() {
+        val card = "BEGIN:VCARD\r\nFN:Priya Shah\r\nTEL;TYPE=CELL:5550101001\r\nTEL;TYPE=HOME:5550101002\r\nEND:VCARD\r\n"
+            .toByteArray(Charsets.UTF_8)
+        val sent = MmsPdu.sendRequest(
+            addresses = listOf("5550101001"),
+            text = "",
+            media = listOf(MmsPart(VCards.MIME, card)),
+        )
+        sent[1] = 0x84.toByte()
+        val fromSend = MmsPdu.parseRetrieved(sent)
+        assertEquals(VCards.MIME, fromSend?.mediaMime)
+        assertArrayEquals(card, fromSend?.media)
+
+        val incoming = pdu {
+            write(0x8C)
+            write(0x84)
+            write(0x84)
+            write(0xA3)
+            write(1)
+            write(1)
+            write(card.size)
+            write(0x87)
+            write(card)
+        }
+        val message = MmsPdu.parseRetrieved(incoming)
+        assertEquals("text/x-vcard", message?.mediaMime)
+        assertEquals("Priya Shah", VCards.read(message?.media?.toString(Charsets.UTF_8).orEmpty())?.name)
+        assertEquals(2, VCards.read(message?.media?.toString(Charsets.UTF_8).orEmpty())?.phones?.size)
     }
 
     @Test

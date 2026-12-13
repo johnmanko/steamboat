@@ -1,5 +1,6 @@
 package com.johnmanko.app.steamboat.data.sms
 
+import com.johnmanko.app.steamboat.domain.VCards
 import java.io.ByteArrayOutputStream
 
 internal data class MmsNotice(
@@ -151,7 +152,8 @@ internal object MmsPdu {
             val parts = when {
                 contentType == null -> Parts()
                 contentType.isMultipart() -> readParts()
-                contentType.isMedia() -> Parts(media = listOf(MmsPart(contentType, readRemaining())))
+                contentType.isMedia() || VCards.isCard(contentType) ->
+                    Parts(media = listOf(MmsPart(contentType, readRemaining())))
                 contentType.startsWith("text/") -> Parts(text = readRemaining().toString(Charsets.UTF_8))
                 else -> Parts()
             }
@@ -202,7 +204,7 @@ internal object MmsPdu {
                         if (text.isNotEmpty()) text.append('\n')
                         text.append(data.toString(Charsets.UTF_8))
                     }
-                    data.isNotEmpty() && mime.isMedia() -> media += MmsPart(mime, data)
+                    data.isNotEmpty() && (mime.isMedia() || VCards.isCard(mime)) -> media += MmsPart(mime, data)
                 }
             }
             return Parts(text.toString().trim(), media)
@@ -346,6 +348,7 @@ internal object MmsPdu {
 
     private fun wellKnown(code: Int): String = when (code) {
         0x03 -> "text/plain"
+        0x07 -> "text/x-vcard"
         0x1D -> "image/gif"
         0x1E -> "image/jpeg"
         0x20 -> "image/png"

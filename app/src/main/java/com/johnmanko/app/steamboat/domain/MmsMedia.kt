@@ -29,6 +29,8 @@ object MmsMedia {
         "audio/midi",
         "audio/qcelp",
         "audio/evrc",
+        "text/x-vcard",
+        "text/vcard",
     )
 
     private val allowed = types.toSet()
@@ -47,6 +49,7 @@ object MmsMedia {
             "application/ogg" -> "audio/ogg"
             "video/theora", "video/x-theora" -> "video/ogg"
             "video/m4v" -> "video/mp4"
+            "text/vcard", "text/x-vcard" -> "text/x-vcard"
             else -> raw
         }
     }
