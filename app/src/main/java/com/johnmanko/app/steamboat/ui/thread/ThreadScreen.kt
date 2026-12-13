@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Quickreply
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -422,8 +423,8 @@ fun ThreadRoute(
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         val pinned = conversation?.isPinned() == true
                         DropdownMenuItem(
-                            text = { Text(stringResource(if (pinned) R.string.unpin else R.string.pin)) },
-                            leadingIcon = { Icon(Icons.Filled.PushPin, contentDescription = null) },
+                            text = { Text(stringResource(if (pinned) R.string.unfavorite else R.string.favorite)) },
+                            leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null) },
                             onClick = {
                                 menuOpen = false
                                 viewModel.setPinned(!pinned)
