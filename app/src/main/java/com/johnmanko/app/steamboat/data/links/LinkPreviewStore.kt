@@ -20,7 +20,8 @@ class LinkPreviewStore(
 
     /** Fetches [url] once and saves the card on [messageId]. A saved row is never fetched again. */
     suspend fun ensure(messageId: Long, url: String) {
-        if (records.find(messageId, url) != null) return
+        val existing = records.find(messageId, url)
+        if (existing != null && !(isYouTubeVideo(url) && existing.toSocialPreview() == null)) return
         val preview = try {
             fetch(url)
         } catch (error: CancellationException) {
@@ -53,7 +54,7 @@ class LinkPreviewStore(
 
 /** The Never notice is for a message that still has a link with no saved preview. */
 fun showPreviewDisabledNotice(mode: LinkPreviewMode, urls: List<String>, savedUrls: Set<String>): Boolean =
-    mode == LinkPreviewMode.NEVER && urls.any { it !in savedUrls }
+    mode == LinkPreviewMode.NEVER && urls.any { it !in savedUrls && !isSilentPreview(it) }
 
 fun LinkPreviewEntity.toSocialPreview(): SocialPreview? {
     if (title.isBlank() && description.isBlank()) return null

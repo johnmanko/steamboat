@@ -10,6 +10,21 @@ private val metaTag = Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE)
 private val titleTag = Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 private val attribute = Regex("""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""")
 
+/** Reads a card from Open Graph or Twitter tags. A bare page title is not enough. */
+fun parseOpenGraph(html: String): SocialPreview? {
+    val title = metaContent(html, "og:title") ?: metaContent(html, "twitter:title")
+    val description = metaContent(html, "og:description") ?: metaContent(html, "twitter:description")
+    val image = metaContent(html, "og:image") ?: metaContent(html, "twitter:image")
+    val cleanTitle = title?.takeIf { it.isNotEmpty() }
+    val cleanDescription = description?.takeIf { it.isNotEmpty() }
+    if (cleanTitle == null && cleanDescription == null) return null
+    return SocialPreview(
+        title = cleanTitle.orEmpty(),
+        description = cleanDescription.orEmpty(),
+        imageUrl = image?.takeIf { it.startsWith("http://") || it.startsWith("https://") },
+    )
+}
+
 /** Reads a social card from Open Graph, Twitter, or the page title. */
 fun parseSocialPreview(html: String): SocialPreview? {
     val title = metaContent(html, "og:title")

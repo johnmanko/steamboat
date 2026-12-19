@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.db.LinkPreviewEntity
 import com.johnmanko.app.steamboat.data.links.LinkPreviewStore
+import com.johnmanko.app.steamboat.data.links.isSilentPreview
+import com.johnmanko.app.steamboat.data.links.isYouTubeVideo
 import com.johnmanko.app.steamboat.data.links.toSocialPreview
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewMode
 import com.johnmanko.app.steamboat.ui.format.SocialPreview
@@ -58,13 +60,16 @@ fun LinkPreviewSlot(
     modifier: Modifier = Modifier,
 ) {
     val card = saved?.toSocialPreview()
+    val silent = remember(url) { isSilentPreview(url) }
+    val youtube = remember(url) { isYouTubeVideo(url) }
+    val retryYouTube = saved != null && youtube
     if (card != null) {
         SocialPreviewCard(card, onOpen, onLongClick, modifier)
         return
     }
-    if (saved != null || mode == LinkPreviewMode.NEVER) return
+    if ((saved != null && !retryYouTube) || (!silent && mode == LinkPreviewMode.NEVER)) return
     var requested by remember(messageId, url) { mutableStateOf(false) }
-    val fetch = mode == LinkPreviewMode.ALWAYS || requested
+    val fetch = silent || retryYouTube || mode == LinkPreviewMode.ALWAYS || requested
     LaunchedEffect(messageId, url, fetch) {
         if (fetch) store.ensure(messageId, url)
     }

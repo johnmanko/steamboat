@@ -30,6 +30,13 @@ class SocialPreviewTest {
     }
 
     @Test
+    fun openGraphIgnoresABarePageTitle() {
+        val html = "<html><head><title>Facebook</title></head></html>"
+        assertNull(parseOpenGraph(html))
+        assertEquals("Facebook", parseSocialPreview(html)?.title)
+    }
+
+    @Test
     fun aPageWithoutATitleOrDescriptionHasNoPreview() {
         assertNull(parseSocialPreview("<html><body>Hello</body></html>"))
     }

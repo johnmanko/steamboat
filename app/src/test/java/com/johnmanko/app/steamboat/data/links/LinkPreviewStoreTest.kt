@@ -38,6 +38,30 @@ class LinkPreviewStoreTest {
                 emptySet(),
             ),
         )
+        assertFalse(
+            showPreviewDisabledNotice(
+                LinkPreviewMode.NEVER,
+                listOf("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+                emptySet(),
+            ),
+        )
+    }
+
+    @Test
+    fun anEmptyYouTubePreviewIsFetchedAgain() = runBlocking {
+        val records = MemoryPreviews()
+        val url = "https://youtu.be/dQw4w9WgXcQ"
+        records.upsert(row(7, url, ""))
+        var fetches = 0
+        val store = LinkPreviewStore(records) {
+            fetches++
+            SocialPreview("Never Gonna Give You Up", "Rick Astley", "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
+        }
+
+        store.ensure(7, url)
+
+        assertEquals(1, fetches)
+        assertEquals("Never Gonna Give You Up", records.find(7, url)?.title)
     }
 
     @Test
