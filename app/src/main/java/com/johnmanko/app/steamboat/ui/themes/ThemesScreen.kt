@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,9 +28,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,8 +55,10 @@ import com.johnmanko.app.steamboat.ui.theme.SystemLightWash
 import com.johnmanko.app.steamboat.ui.theme.ThemeWash
 import com.johnmanko.app.steamboat.data.themes.defaultBackgroundRender
 import com.johnmanko.app.steamboat.ui.theme.brush
+import com.johnmanko.app.steamboat.ui.theme.readableWith
 import com.johnmanko.app.steamboat.ui.theme.rendered
 import com.johnmanko.app.steamboat.ui.theme.contrastInk
+import com.johnmanko.app.steamboat.ui.theme.textCandidates
 import com.johnmanko.app.steamboat.ui.theme.themeWash
 import com.johnmanko.app.steamboat.ui.theme.toPalette
 import com.johnmanko.app.steamboat.ui.theme.toPastel
@@ -70,6 +76,20 @@ fun ThemesRoute(
     val catalog by themes.catalog.collectAsStateWithLifecycle()
     val systemLabel = stringResource(R.string.theme_system)
     val cards = remember(catalog, systemLabel) { themeCards(catalog, systemLabel) }
+    val selectedKey = when (val current = selected) {
+        ActiveTheme.System -> ThemeCard.System.key
+        is ActiveTheme.Palette -> current.theme.key
+    }
+    val listState = rememberLazyListState()
+    var positioned by remember { mutableStateOf(false) }
+    LaunchedEffect(catalog, cards, selectedKey) {
+        if (positioned || catalog.isEmpty()) return@LaunchedEffect
+        val index = cards.indexOfFirst { it.key == selectedKey }
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            positioned = true
+        }
+    }
     val scope = rememberCoroutineScope()
     Scaffold(
         containerColor = Color.Transparent,
@@ -90,6 +110,7 @@ fun ThemesRoute(
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -172,7 +193,9 @@ private fun PaletteThemeCard(
     onClick: () -> Unit,
 ) {
     val pastel = palette.toPastel()
-    val wash = palette.themeWash().rendered(defaultBackgroundRender(palette.id))
+    val wash = palette.themeWash()
+        .rendered(defaultBackgroundRender(palette.id))
+        .readableWith(palette.textCandidates())
     val ink = palette.contrastInk(wash)
     val shape = RoundedCornerShape(20.dp)
     Column(

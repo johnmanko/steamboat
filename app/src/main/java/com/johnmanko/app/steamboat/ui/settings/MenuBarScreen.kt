@@ -232,10 +232,10 @@ private fun BackgroundSection(
 }
 
 private val BackgroundChoices = listOf(
-    BackgroundRender.NONE,
-    BackgroundRender.GRADIENT,
     BackgroundRender.COLOR_ONE,
     BackgroundRender.COLOR_TWO,
+    BackgroundRender.GRADIENT,
+    BackgroundRender.NONE,
 )
 
 private fun BackgroundRender.label(): Int = when (this) {

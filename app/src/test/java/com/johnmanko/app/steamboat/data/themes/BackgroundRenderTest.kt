@@ -6,11 +6,21 @@ import com.johnmanko.app.steamboat.ui.theme.SlateGray
 import com.johnmanko.app.steamboat.ui.theme.ThemeWash
 import com.johnmanko.app.steamboat.ui.theme.contrastInk
 import com.johnmanko.app.steamboat.ui.theme.contrastRatio
+import com.johnmanko.app.steamboat.ui.theme.materialScheme
+import com.johnmanko.app.steamboat.ui.theme.readableWith
 import com.johnmanko.app.steamboat.ui.theme.rendered
+import com.johnmanko.app.steamboat.ui.theme.textCandidates
+import com.johnmanko.app.steamboat.ui.theme.onContent
+import com.johnmanko.app.steamboat.ui.theme.toPastel
+import com.johnmanko.app.steamboat.ui.theme.themeColor
 import com.johnmanko.app.steamboat.ui.theme.themeWash
+import com.johnmanko.app.steamboat.ui.theme.withContrastText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import kotlin.math.max
+import kotlin.math.min
 
 class BackgroundRenderTest {
     private val wash = ThemeWash(
@@ -44,31 +54,117 @@ class BackgroundRenderTest {
     }
 
     @Test
-    fun theBlendIsTheThemeBackgroundAndASecondColorTheTextCanSitOn() {
-        val background = Color(0xFF282A36)
-        val foreground = Color(0xFFF8F8F2)
-        val sample = palette(background, foreground)
-        val wash = sample.themeWash()
-        val ink = sample.contrastInk(ThemeWash(background, background, background))
-        assertEquals(background, wash.top)
-        assertTrue(contrastRatio(ink, wash.bottom) >= 4.5f)
-        assertTrue(wash.bottom != background)
-
-        val lightBackground = Color(0xFFF4F8FC)
-        val lightText = Color(0xFF1B3A32)
-        val lightSample = palette(lightBackground, lightText)
-        val light = lightSample.themeWash()
-        val lightInk = lightSample.contrastInk(ThemeWash(lightBackground, lightBackground, lightBackground))
-        assertEquals(lightBackground, light.top)
-        assertTrue(contrastRatio(lightInk, light.bottom) >= 4.5f)
+    fun everyThemeAndBackgroundKeepsPageTextReadable() {
+        val bundle = ThemeBundleJson.parse(bundledAsset())
+        val failures = mutableListOf<String>()
+        for (spec in bundle.themes) {
+            val palette = spec.toTestPalette()
+            val pastel = palette.toPastel()
+            if (contrastRatio(pastel.onOutgoing, pastel.outgoing) < 4.5f) {
+                failures += "${spec.name} outgoing bubble"
+            }
+            if (contrastRatio(pastel.onIncoming, pastel.incoming) < 4.5f) {
+                failures += "${spec.name} incoming bubble"
+            }
+            pastel.avatars.forEachIndexed { index, color ->
+                if (contrastRatio(color.onContent(), color) < 4.5f) {
+                    failures += "${spec.name} avatar $index"
+                }
+            }
+            val candidates = palette.textCandidates()
+            for (render in BackgroundRender.entries) {
+                val wash = palette.themeWash().rendered(render).readableWith(candidates)
+                val ink = palette.contrastInk(wash)
+                val scheme = palette.materialScheme().withContrastText(wash, candidates)
+                val stops = listOf(wash.top, wash.middle, wash.bottom)
+                val inkWorst = stops.minOf { contrastRatio(ink, it) }
+                val quietWorst = stops.minOf { contrastRatio(scheme.onSurfaceVariant, it) }
+                val accentWorst = stops.minOf { contrastRatio(scheme.primary, it) }
+                if (inkWorst < 4.5f || quietWorst < 4.5f || accentWorst < 4.5f) {
+                    failures += "${spec.name} ${render.name} ink=$inkWorst quiet=$quietWorst accent=$accentWorst"
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), failures)
     }
 
-    private fun palette(background: Color, foreground: Color) = GoghPalette(
+    @Test
+    fun theBlendSwapsTheBackgroundWithTheBrightColor() {
+        val purple = Color(0xFF08144B)
+        val pink = Color(0xFFFF0BC4)
+        val wash = palette(purple, Color(0xFFD2D4DB), pink).themeWash()
+        assertEquals(purple, wash.top)
+        val towardPink = wash.middle.red - wash.top.red
+        val towardPinkFromBottom = wash.bottom.red - wash.middle.red
+        assertTrue(towardPink < towardPinkFromBottom)
+        val page = wash.readableWith(palette(purple, Color(0xFFD2D4DB), pink).textCandidates())
+        assertEquals(purple, page.top)
+        assertTrue(page.bottom.red > page.bottom.green)
+        assertTrue(page.bottom.red > page.bottom.blue)
+        val ink = palette(purple, Color(0xFFD2D4DB), pink).contrastInk(page)
+        assertTrue(contrastRatio(ink, page.top) >= 4.5f)
+        assertTrue(contrastRatio(ink, page.bottom) >= 4.5f)
+    }
+
+    @Test
+    fun aGrayCursorIsReplacedByAQuietPaletteColor() {
+        val bundle = ThemeBundleJson.parse(bundledAsset())
+        val dracula = bundle.themes.first { it.name == "Dracula" }.toTestPalette().themeWash()
+        assertTrue(dracula.bottom.blue > dracula.bottom.red)
+        assertTrue(dracula.bottom.blue > dracula.bottom.green)
+        val forest = bundle.themes.first { it.name == "Gruvbox Dark Medium Forest" }.toTestPalette().themeWash()
+        assertTrue(forest.bottom.green > forest.bottom.red)
+        assertTrue(forest.bottom.green > forest.bottom.blue)
+
+        val gray = mutableListOf<String>()
+        for (spec in bundle.themes) {
+            val palette = spec.toTestPalette()
+            val colorful = palette.ansi.drop(1).take(6).any { spread(it) >= 0.25f }
+            if (colorful && spread(palette.themeWash().bottom) < 0.08f) gray += spec.name
+        }
+        assertEquals(emptyList<String>(), gray)
+    }
+
+    @Test
+    fun winterWonderlandAvatarsKeepThePaletteColors() {
+        val winter = ThemeBundleJson.parse(bundledAsset()).themes
+            .first { it.id == "WinterWonderland" }
+            .toTestPalette()
+        val source = winter.ansi.drop(1).take(6)
+        val avatars = winter.toPastel().avatars
+        assertTrue(avatars.size > source.size)
+        avatars.forEach { avatar ->
+            val nearest = source.minBy { hueGap(avatar, it) }
+            assertTrue(hueGap(avatar, nearest) <= 12f)
+            assertTrue(spread(avatar) > 0.22f)
+        }
+    }
+
+    private fun ThemeSpec.toTestPalette() = GoghPalette(
+        id = id,
+        name = name,
+        background = themeColor(background),
+        foreground = themeColor(foreground),
+        cursor = themeColor(cursor),
+        ansi = colors.map(::themeColor),
+        previewOutgoing = previewOutgoing,
+        previewIncoming = previewIncoming,
+    )
+
+    private fun bundledAsset(): String {
+        val file = listOf(
+            File("src/main/assets/themes/bundled.json"),
+            File("app/src/main/assets/themes/bundled.json"),
+        ).first { it.exists() }
+        return file.readText()
+    }
+
+    private fun palette(background: Color, foreground: Color, cursor: Color = foreground) = GoghPalette(
         id = "sample",
         name = "Sample",
         background = background,
         foreground = foreground,
-        cursor = foreground,
+        cursor = cursor,
         ansi = listOf(
             Color(0xFF21222C),
             Color(0xFFFF5555),
@@ -82,4 +178,25 @@ class BackgroundRenderTest {
         previewOutgoing = "Hello",
         previewIncoming = "Hi",
     )
+
+    private fun spread(color: Color): Float =
+        max(color.red, max(color.green, color.blue)) - min(color.red, min(color.green, color.blue))
+
+    private fun hueGap(first: Color, second: Color): Float {
+        val gap = kotlin.math.abs(hueOf(first) - hueOf(second))
+        return min(gap, 360f - gap)
+    }
+
+    private fun hueOf(color: Color): Float {
+        val highest = max(color.red, max(color.green, color.blue))
+        val lowest = min(color.red, min(color.green, color.blue))
+        val span = highest - lowest
+        if (span == 0f) return 0f
+        val sector = when (highest) {
+            color.red -> ((color.green - color.blue) / span).mod(6f)
+            color.green -> ((color.blue - color.red) / span) + 2f
+            else -> ((color.red - color.green) / span) + 4f
+        }
+        return sector * 60f
+    }
 }

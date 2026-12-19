@@ -821,9 +821,10 @@ private fun MessageHitRow(
 ) {
     val yesterday = stringResource(R.string.yesterday)
     val ink = MaterialTheme.colorScheme.onSurface
-    val field = LocalThemeWash.current.middle
-    val nameColor = ink.strongerOn(field)
-    val quiet = ink.quieterOn(field)
+    val wash = LocalThemeWash.current
+    val surfaces = listOf(wash.top, wash.middle, wash.bottom)
+    val nameColor = ink.strongerOn(wash.middle, surfaces)
+    val quiet = ink.quieterOn(wash.middle, surfaces)
     val photo = stringResource(R.string.photo)
     val video = stringResource(R.string.video)
     val audio = stringResource(R.string.audio)
@@ -970,9 +971,10 @@ private fun ConversationRow(
     val yesterday = stringResource(R.string.yesterday)
     val unreadLabel = stringResource(R.string.unread_count, conversation.unreadCount)
     val ink = MaterialTheme.colorScheme.onSurface
-    val field = LocalThemeWash.current.middle
-    val nameColor = ink.strongerOn(field)
-    val quiet = ink.quieterOn(field)
+    val wash = LocalThemeWash.current
+    val surfaces = listOf(wash.top, wash.middle, wash.bottom)
+    val nameColor = ink.strongerOn(wash.middle, surfaces)
+    val quiet = ink.quieterOn(wash.middle, surfaces)
     val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
     val group = people.size >= 2
     Row(

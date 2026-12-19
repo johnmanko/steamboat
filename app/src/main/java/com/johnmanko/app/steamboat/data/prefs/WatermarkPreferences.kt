@@ -51,7 +51,7 @@ data class WatermarkSettings(
     companion object {
         const val MIN_OPACITY = 5
         const val MAX_OPACITY = 50
-        const val DEFAULT_OPACITY = 5
+        const val DEFAULT_OPACITY = 15
     }
 }
 
@@ -139,7 +139,7 @@ class WatermarkPreferences(private val context: Context) {
 
     /**
      * A theme with a default picture was selected while the watermark is on.
-     * That picture becomes current and the strength returns to 5%.
+     * That picture becomes current and the strength returns to 15%.
      */
     suspend fun useThemeDefault(id: String) {
         val enabled = context.watermarkStore.data.map { it[Enabled] ?: true }.first()

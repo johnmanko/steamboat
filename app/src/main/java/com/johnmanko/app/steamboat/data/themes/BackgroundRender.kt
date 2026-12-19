@@ -3,7 +3,7 @@ package com.johnmanko.app.steamboat.data.themes
 /**
  * How the page behind the app is drawn.
  * [COLOR_ONE] is the theme's own background color, and the first color of the blend.
- * [COLOR_TWO] is the other color of the blend, kept readable against the theme's text.
+ * [COLOR_TWO] is the palette color that complements the background, the other end of the blend.
  * [THEME] is the same solid as [COLOR_ONE].
  */
 enum class BackgroundRender {

@@ -14,7 +14,7 @@ class ThemeBundleTest {
     fun bundledAssetInstallsTheShippedPalettes() {
         val bundle = ThemeBundleJson.parse(bundledAsset())
         assertEquals(ThemeBundles.BUNDLED_ID, bundle.id)
-        assertEquals(4, bundle.version)
+        assertEquals(6, bundle.version)
         assertEquals(ThemeFramework.VERSION, bundle.framework)
         assertEquals("Steamboat", bundle.name)
         assertNull(bundle.signature)
@@ -58,6 +58,9 @@ class ThemeBundleTest {
         assertEquals("about_header.svg", steamboat.watermarks.single().asset)
         assertTrue(steamboat.watermarks.single().default)
         val winter = bundle.themes.first { it.id == "WinterWonderland" }
+        assertEquals("#4EB6EA", winter.cursor)
+        assertEquals("#4EB6EA", winter.colors[1])
+        assertTrue(winter.colors.none { it in setOf("#B9924A", "#4E8E86", "#E2C16A", "#8ECFC4") })
         val holly = bundle.themes.first { it.id == "HollyJolly" }
         assertEquals(listOf("town", "snowflakes", "truck"), winter.watermarks.map { it.id })
         assertEquals(listOf("santa", "holly", "fireplace"), holly.watermarks.map { it.id })
