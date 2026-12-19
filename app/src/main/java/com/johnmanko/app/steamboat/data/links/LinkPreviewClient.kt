@@ -1,6 +1,7 @@
 package com.johnmanko.app.steamboat.data.links
 
 import com.johnmanko.app.steamboat.ui.format.SocialPreview
+import com.johnmanko.app.steamboat.ui.format.parseOpenGraph
 import com.johnmanko.app.steamboat.ui.format.parseSocialPreview
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -40,17 +41,34 @@ class LinkPreviewClient {
     }
 
     private fun download(url: String): SocialPreview? {
+        when (val preview = silentPreview(url)) {
+            is SilentPreview.OEmbed -> {
+                val body = read(preview.endpoint, "application/json", missing = null) ?: return null
+                return parseOEmbed(body)
+            }
+            is SilentPreview.OpenGraph -> {
+                val body = read(preview.page, "text/html", missing = null) ?: return null
+                return parseOpenGraph(body)
+            }
+            null -> Unit
+        }
         val scheme = URI(url).scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return null
+        val body = read(url, "text/html", missing = { code -> throw IOException("HTTP $code") }) ?: return null
+        return parseSocialPreview(body)
+    }
+
+    private fun read(url: String, accept: String, missing: ((Int) -> String?)?): String? {
         val connection = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
             connectTimeout = 6_000
             readTimeout = 6_000
             setRequestProperty("User-Agent", "Steamboat")
-            setRequestProperty("Accept", "text/html")
+            setRequestProperty("Accept", accept)
         }
         try {
-            if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
+            val code = connection.responseCode
+            if (code !in 200..299) return missing?.invoke(code)
             return connection.inputStream.use { input ->
                 val buffer = ByteArrayOutputStream()
                 val chunk = ByteArray(4096)
@@ -61,7 +79,7 @@ class LinkPreviewClient {
                     buffer.write(chunk, 0, read)
                     total += read
                 }
-                parseSocialPreview(buffer.toString(Charsets.UTF_8.name()))
+                buffer.toString(Charsets.UTF_8.name())
             }
         } finally {
             connection.disconnect()

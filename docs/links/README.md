@@ -34,6 +34,8 @@ If previews are off, a message that has a link and no saved preview offers a lin
 - **Never** does not fetch. A preview that is already saved stays on the message.
 - **Ask** shows a prompt on the link, **Show preview** or **Show preview** plus the site name, and fetches only if you tap it.
 
+A YouTube, X, Rumble, Gab, Facebook, or Instagram link skips that choice. Steamboat requests that site's preview and shows the card when the response includes one. YouTube and Rumble supply a title, a name, and a thumbnail. An X post supplies the author and the text. Gab, Facebook, and Instagram supply the card published on the page. No prompt is shown for these.
+
 A new install uses **Never**. The picture was taken with **Always** selected, which is why the Wikipedia and NASA cards are on the messages. Changing the setting does not strip a preview that was already saved.
 
 Steamboat downloads a small amount of the page and reads the title, description, and image. The preview is kept on the phone.
