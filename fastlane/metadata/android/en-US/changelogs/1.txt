@@ -1,0 +1,1 @@
+First release. SMS and MMS, inbox, search, groups, photos, themes, and notifications.

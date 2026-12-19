@@ -1,0 +1,9 @@
+Steamboat is a messaging app for SMS and MMS. A plain text goes out as SMS. A photo, video, audio clip, contact card, or group message goes out as MMS. Android does not offer a public way to send RCS, so Steamboat does not send RCS.
+
+The inbox lists one-to-one and group threads. Favorites sit under their own heading. Search walks message history and opens the matching message. A group can be given a name, and incoming bubbles show who sent them.
+
+A message can carry several photos, up to the carrier’s MMS size limit. Photos, video, and audio are shown in the thread. Links can show a preview when previews are turned on. Location sharing inserts an OpenStreetMap link, or a Google Maps link if that is chosen in Settings.
+
+Quick replies appear on the notification and in the composer. Notifications can use sound, vibration, both, or neither, and a conversation can override the app-wide choice. Themes are gradient palettes, and the bundled palettes are installed with the app.
+
+Steamboat needs to be the default SMS app to send and receive messages.
