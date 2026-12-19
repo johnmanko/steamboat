@@ -2,6 +2,7 @@ package com.johnmanko.app.steamboat.ui.theme
 
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.johnmanko.app.steamboat.data.themes.BackgroundRender
 
 internal val Rose = Color(0xFFA85D78)
 internal val RoseDeep = Color(0xFF4A2434)
@@ -22,7 +23,19 @@ data class ThemeWash(
     val bottom: Color,
 )
 
+/** The named color slate gray. Used when a background render is None. */
+val SlateGray = Color(0xFF708090)
+
 fun ThemeWash.brush(): Brush = Brush.linearGradient(listOf(top, middle, bottom))
+
+/** The wash actually drawn for [render]. Solids repeat one color so text contrast uses that color. */
+fun ThemeWash.rendered(render: BackgroundRender): ThemeWash = when (render) {
+    BackgroundRender.NONE -> ThemeWash(SlateGray, SlateGray, SlateGray)
+    BackgroundRender.GRADIENT -> this
+    BackgroundRender.COLOR_ONE -> ThemeWash(top, top, top)
+    BackgroundRender.COLOR_TWO -> ThemeWash(bottom, bottom, bottom)
+    BackgroundRender.THEME -> ThemeWash(top, top, top)
+}
 
 /** Same page colors as [brush], running the other way. */
 fun ThemeWash.reversed(): Brush = Brush.linearGradient(listOf(bottom, middle, top))

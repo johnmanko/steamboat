@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.johnmanko.app.steamboat.data.themes.ActiveTheme
+import com.johnmanko.app.steamboat.data.themes.BackgroundRender
 
 val LocalPastel = staticCompositionLocalOf { PastelLight }
 
@@ -120,10 +121,12 @@ private val DarkScheme = darkColorScheme(
 fun SteamboatTheme(
     theme: ActiveTheme,
     systemDark: Boolean = isSystemInDarkTheme(),
+    background: BackgroundRender = BackgroundRender.GRADIENT,
     content: @Composable () -> Unit,
 ) {
     val palette = (theme as? ActiveTheme.Palette)?.theme?.toPalette()
-    val wash = palette?.themeWash() ?: if (systemDark) SystemDarkWash else SystemLightWash
+    val wash = (palette?.themeWash() ?: if (systemDark) SystemDarkWash else SystemLightWash)
+        .rendered(background)
     val inkCandidates = palette?.textCandidates()
         ?: listOf(if (systemDark) DarkScheme.onBackground else LightScheme.onBackground)
     val scheme: ColorScheme = (palette?.materialScheme() ?: if (systemDark) DarkScheme else LightScheme)

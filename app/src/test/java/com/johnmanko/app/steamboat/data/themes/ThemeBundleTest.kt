@@ -14,12 +14,35 @@ class ThemeBundleTest {
     fun bundledAssetInstallsTheShippedPalettes() {
         val bundle = ThemeBundleJson.parse(bundledAsset())
         assertEquals(ThemeBundles.BUNDLED_ID, bundle.id)
-        assertEquals(3, bundle.version)
+        assertEquals(4, bundle.version)
         assertEquals(ThemeFramework.VERSION, bundle.framework)
         assertEquals("Steamboat", bundle.name)
         assertNull(bundle.signature)
-        assertEquals(38, bundle.themes.size)
+        assertEquals(57, bundle.themes.size)
         assertEquals(bundle.themes.map { it.id }.distinct().size, bundle.themes.size)
+        val added = listOf(
+            "Pixiefloss",
+            "Chesterish",
+            "Solarflare",
+            "Gruvbox Dark Soft",
+            "Electron Highlighter",
+            "Duskfox",
+            "Base2Tone Sea",
+            "Kaolin Temple",
+            "Forest Night",
+            "Gruvbox Dark Medium Forest",
+            "Bluish",
+            "Tempus Spring",
+            "Base2Tone Earth",
+            "Shadotheme",
+            "School Boy Colored",
+            "Tearout",
+            "Base2Tone Suburb",
+            "Gruvbox Material Dark Medium",
+            "Patina Lichen",
+        )
+        assertEquals(added.toSet(), bundle.themes.map { it.name }.filter { it in added }.toSet())
+        assertTrue(bundle.themes.filter { it.name in added }.all { it.colors.size == 16 && it.watermarks.isEmpty() })
         val steamboat = bundle.themes.first { it.id == "Steamboat" }
         assertEquals("Steamboat", steamboat.name)
         assertEquals(1, steamboat.version)
