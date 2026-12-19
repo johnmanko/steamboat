@@ -125,13 +125,16 @@ fun SteamboatTheme(
     content: @Composable () -> Unit,
 ) {
     val palette = (theme as? ActiveTheme.Palette)?.theme?.toPalette()
-    val wash = (palette?.themeWash() ?: if (systemDark) SystemDarkWash else SystemLightWash)
-        .rendered(background)
     val inkCandidates = palette?.textCandidates()
         ?: listOf(if (systemDark) DarkScheme.onBackground else LightScheme.onBackground)
+    val wash = (palette?.themeWash() ?: if (systemDark) SystemDarkWash else SystemLightWash)
+        .rendered(background)
+        .readableWith(inkCandidates)
     val scheme: ColorScheme = (palette?.materialScheme() ?: if (systemDark) DarkScheme else LightScheme)
         .withContrastText(wash, inkCandidates)
-    val pastel = palette?.toPastel() ?: if (systemDark) PastelDark else PastelLight
+    val pastel = palette?.toPastel() ?: (if (systemDark) PastelDark else PastelLight).let { base ->
+        base.copy(avatars = avatarColors(base.avatars))
+    }
     val lightBars = palette?.let { !it.isDarkUi() } ?: !systemDark
     val view = LocalView.current
     if (!view.isInEditMode) {

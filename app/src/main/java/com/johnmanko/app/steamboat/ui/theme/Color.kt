@@ -23,10 +23,20 @@ data class ThemeWash(
     val bottom: Color,
 )
 
-/** The named color slate gray. Used when a background render is None. */
-val SlateGray = Color(0xFF708090)
+/** Near-black charcoal, with no green cast. Used when a background render is None. */
+val SlateGray = Color(0xFF1C1C1E)
 
-fun ThemeWash.brush(): Brush = Brush.linearGradient(listOf(top, middle, bottom))
+/** How far the middle of the blend moves from the primary color toward the second color. */
+internal const val GradientSecondShare = 0.30f
+
+/** The primary color holds through this point, and the second color arrives after it. */
+internal const val GradientMiddleAt = 0.68f
+
+fun ThemeWash.brush(): Brush = Brush.linearGradient(
+    0f to top,
+    GradientMiddleAt to middle,
+    1f to bottom,
+)
 
 /** The wash actually drawn for [render]. Solids repeat one color so text contrast uses that color. */
 fun ThemeWash.rendered(render: BackgroundRender): ThemeWash = when (render) {
@@ -38,7 +48,11 @@ fun ThemeWash.rendered(render: BackgroundRender): ThemeWash = when (render) {
 }
 
 /** Same page colors as [brush], running the other way. */
-fun ThemeWash.reversed(): Brush = Brush.linearGradient(listOf(bottom, middle, top))
+fun ThemeWash.reversed(): Brush = Brush.linearGradient(
+    0f to bottom,
+    (1f - GradientMiddleAt) to middle,
+    1f to top,
+)
 
 val SystemLightWash = ThemeWash(
     top = Color(0xFFE4EEF8),

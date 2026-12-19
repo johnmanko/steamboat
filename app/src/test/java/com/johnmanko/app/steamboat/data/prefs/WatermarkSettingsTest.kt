@@ -8,11 +8,11 @@ import org.junit.Test
 
 class WatermarkSettingsTest {
     @Test
-    fun defaultsAreOnAtFivePercent() {
+    fun defaultsAreOnAtFifteenPercent() {
         val settings = WatermarkSettings()
         assertTrue(settings.enabled)
-        assertEquals(5, settings.shownOpacity())
-        assertEquals(0.05f, settings.opacityFraction())
+        assertEquals(15, settings.shownOpacity())
+        assertEquals(0.15f, settings.opacityFraction())
         assertEquals(WatermarkFit.FIT_WIDTH, settings.fit)
         assertNull(settings.themeImageId)
         assertNull(settings.customPath)
