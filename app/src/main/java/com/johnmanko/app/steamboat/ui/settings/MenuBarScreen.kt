@@ -1,12 +1,19 @@
 package com.johnmanko.app.steamboat.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,8 +38,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,11 +53,21 @@ import com.johnmanko.app.steamboat.data.db.MessageEntity
 import com.johnmanko.app.steamboat.data.prefs.MenuBarPreferences
 import com.johnmanko.app.steamboat.data.prefs.MenuBarSize
 import com.johnmanko.app.steamboat.data.prefs.WatermarkPreferences
+import com.johnmanko.app.steamboat.data.themes.ActiveTheme
+import com.johnmanko.app.steamboat.data.themes.BackgroundRender
 import com.johnmanko.app.steamboat.data.themes.ThemeLibrary
+import com.johnmanko.app.steamboat.data.themes.defaultBackgroundRender
 import com.johnmanko.app.steamboat.domain.MessageStatus
 import com.johnmanko.app.steamboat.ui.components.MessageMenuBar
 import com.johnmanko.app.steamboat.ui.components.barHeight
 import com.johnmanko.app.steamboat.ui.theme.SectionHeader
+import com.johnmanko.app.steamboat.ui.theme.SystemDarkWash
+import com.johnmanko.app.steamboat.ui.theme.SystemLightWash
+import com.johnmanko.app.steamboat.ui.theme.ThemeWash
+import com.johnmanko.app.steamboat.ui.theme.brush
+import com.johnmanko.app.steamboat.ui.theme.rendered
+import com.johnmanko.app.steamboat.ui.theme.themeWash
+import com.johnmanko.app.steamboat.ui.theme.toPalette
 import com.johnmanko.app.steamboat.ui.theme.washContentColor
 import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
 import kotlin.math.roundToInt
@@ -60,6 +82,10 @@ fun MenuBarRoute(
     onBack: () -> Unit,
 ) {
     val size by preferences.size.collectAsStateWithLifecycle(MenuBarSize.SMALL)
+    val theme by themes.selection.collectAsStateWithLifecycle()
+    val chosenRender by themes.backgroundRender.collectAsStateWithLifecycle(null as BackgroundRender?)
+    val themeId = (theme as? ActiveTheme.Palette)?.theme?.themeId
+    val background = chosenRender ?: defaultBackgroundRender(themeId)
     val scope = rememberCoroutineScope()
     val sample = remember {
         MessageEntity(
@@ -162,9 +188,85 @@ fun MenuBarRoute(
                     SizeLabel(R.string.menu_bar_large, size == MenuBarSize.LARGE)
                 }
             }
+            val sourceWash = when (val current = theme) {
+                is ActiveTheme.Palette -> current.theme.toPalette().themeWash()
+                ActiveTheme.System -> if (isSystemInDarkTheme()) SystemDarkWash else SystemLightWash
+            }
+            BackgroundSection(background, sourceWash) { render ->
+                scope.launch { themes.setBackgroundRender(render) }
+            }
             WatermarkSection(watermark, themes)
         }
     }
+}
+
+@Composable
+private fun BackgroundSection(
+    selected: BackgroundRender,
+    wash: ThemeWash,
+    onSelect: (BackgroundRender) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.background_title),
+            style = SectionHeader,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BackgroundChoices.forEach { render ->
+                BackgroundChoice(
+                    description = stringResource(render.label()),
+                    wash = wash.rendered(render),
+                    selected = selected == render,
+                    onClick = { onSelect(render) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(1f),
+                )
+            }
+        }
+    }
+}
+
+private val BackgroundChoices = listOf(
+    BackgroundRender.NONE,
+    BackgroundRender.GRADIENT,
+    BackgroundRender.COLOR_ONE,
+    BackgroundRender.COLOR_TWO,
+)
+
+private fun BackgroundRender.label(): Int = when (this) {
+    BackgroundRender.NONE -> R.string.background_none
+    BackgroundRender.GRADIENT -> R.string.background_gradient
+    BackgroundRender.COLOR_ONE -> R.string.background_color_one
+    BackgroundRender.COLOR_TWO -> R.string.background_color_two
+    BackgroundRender.THEME -> R.string.background_theme
+}
+
+@Composable
+private fun BackgroundChoice(
+    description: String,
+    wash: ThemeWash,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    Box(
+        modifier
+            .clip(shape)
+            .border(width = if (selected) 2.dp else 1.dp, color = border, shape = shape)
+            .background(wash.brush())
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics {
+                this.selected = selected
+                contentDescription = description
+            },
+    )
 }
 
 @Composable

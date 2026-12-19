@@ -24,6 +24,11 @@ class ThemeLibrary(
 
     val catalog: StateFlow<List<InstalledTheme>> = themes
     val selection: StateFlow<ActiveTheme> = active
+    val backgroundRender = preferences.backgroundRender
+
+    suspend fun setBackgroundRender(render: BackgroundRender) {
+        preferences.setBackgroundRender(render)
+    }
 
     suspend fun ensureBundledInstalled() {
         val bytes = context.assets.open(ThemeBundles.ASSET).use { it.readBytes() }

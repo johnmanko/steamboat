@@ -49,7 +49,9 @@ import com.johnmanko.app.steamboat.ui.theme.PastelLight
 import com.johnmanko.app.steamboat.ui.theme.SystemDarkWash
 import com.johnmanko.app.steamboat.ui.theme.SystemLightWash
 import com.johnmanko.app.steamboat.ui.theme.ThemeWash
+import com.johnmanko.app.steamboat.data.themes.defaultBackgroundRender
 import com.johnmanko.app.steamboat.ui.theme.brush
+import com.johnmanko.app.steamboat.ui.theme.rendered
 import com.johnmanko.app.steamboat.ui.theme.contrastInk
 import com.johnmanko.app.steamboat.ui.theme.themeWash
 import com.johnmanko.app.steamboat.ui.theme.toPalette
@@ -170,7 +172,8 @@ private fun PaletteThemeCard(
     onClick: () -> Unit,
 ) {
     val pastel = palette.toPastel()
-    val ink = palette.contrastInk()
+    val wash = palette.themeWash().rendered(defaultBackgroundRender(palette.id))
+    val ink = palette.contrastInk(wash)
     val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
@@ -182,7 +185,7 @@ private fun PaletteThemeCard(
                 color = ink.copy(alpha = if (selected) 0.9f else 0.28f),
                 shape = shape,
             )
-            .background(palette.themeWash().brush())
+            .background(wash.brush())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -106,21 +106,35 @@ internal fun GoghPalette.materialScheme(): ColorScheme {
 }
 
 internal fun GoghPalette.themeWash(): ThemeWash {
-    val accent = accentColor()
-    val sky = ansi.drop(1).take(6).firstOrNull { it != accent && it.chroma() > 0.08f } ?: cursor
-    return if (isDarkUi()) {
-        ThemeWash(
-            top = background.mix(sky, 0.36f).mix(Color.White, 0.07f),
-            middle = background,
-            bottom = background.mix(Color.Black, 0.38f).mix(accent, 0.24f),
-        )
-    } else {
-        ThemeWash(
-            top = background.mix(Color.White, 0.7f).mix(sky, 0.18f),
-            middle = background,
-            bottom = background.mix(accent, 0.30f),
-        )
+    val field = ThemeWash(background, background, background)
+    val ink = contrastInk(field)
+    val tint = ansi.drop(1).take(6).firstOrNull { color ->
+        color != ink && contrastRatio(color, ink) >= 2f
+    } ?: accentColor()
+    val second = background.companionColor(ink, tint)
+    return ThemeWash(
+        top = background,
+        middle = background.mix(second, 0.5f),
+        bottom = second,
+    )
+}
+
+/**
+ * The other end of the page blend. It stays far enough from [text] that the same ink
+ * still reads on it, and it takes a little of [accent] so the blend is visible.
+ */
+private fun Color.companionColor(text: Color, accent: Color): Color {
+    val anchor = if (text.luminance() >= luminance()) Color.Black else Color.White
+    var color = mix(accent, 0.45f)
+    if (contrastRatio(text, color) < contrastRatio(text, this)) {
+        color = mix(anchor, 0.35f).mix(accent, 0.25f)
     }
+    var guard = 0
+    while (contrastRatio(text, color) < 4.5f && guard < 12) {
+        color = color.mix(anchor, 0.22f)
+        guard++
+    }
+    return if (contrastRatio(text, color) >= 4.5f) color else anchor.mix(accent, 0.15f)
 }
 
 internal fun GoghPalette.textCandidates(): List<Color> {

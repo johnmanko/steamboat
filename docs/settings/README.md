@@ -28,6 +28,17 @@ The order is the order they appear in the composer menu and on the notification.
 
 The sample is the same bar you get in a conversation: the six tapbacks, **+**, and the action icons. The slider is **Small**, **Medium**, or **Large**. Medium is selected in the picture. The choice is used the next time you press and hold a message.
 
+### Background
+
+**Background** chooses how the page color is drawn.
+
+- **None**. Slate gray, with no color from the theme.
+- **Gradient**. A blend of this theme's own background color and a second color.
+- **Color 1**. That background color, as a solid fill. This is the first color in the blend.
+- **Color 2**. The second color in the blend, as a solid fill. It stays far enough from the theme's text that the text still reads.
+
+The four choices are squares: slate gray, the blend, the theme background, and the second color. A theme taken from Gogh starts with **Color 1** selected. Choosing the theme again returns to that color. Holly Jolly starts on **Color 2**. Steamboat and Winter Wonderland start on **Gradient**.
+
 ### Watermark
 
 A watermark is a faint picture behind the inbox, conversations, and settings.
@@ -55,7 +66,7 @@ The sentence under the four buttons repeats the meaning of the one you selected.
 
 <img src="themes.png" alt="The top of the theme list, each card showing a palette and sample bubbles" width="270">
 
-Every theme is a card. The name is on the card, the dots are the palette, and **Hello** and **Hi** are sample bubbles so you can see the incoming and outgoing colors before you commit. The background of the card is the three-stop gradient that wash uses behind the app. Text colors are taken from the palette so they stay readable on that wash.
+Every theme is a card. The name is on the card, the dots are the palette, and **Hello** and **Hi** are sample bubbles so you can see the incoming and outgoing colors before you commit. The background of the card is the way that theme starts: **Color 1** for a Gogh theme, **Color 2** for Holly Jolly, and the blend for Steamboat, Winter Wonderland, and System. Text colors are taken from the palette so they stay readable on that wash.
 
 Tap a card to use it. The selected card shows a ✓, described as **Selected**.
 

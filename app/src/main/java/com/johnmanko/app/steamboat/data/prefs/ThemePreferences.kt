@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.johnmanko.app.steamboat.data.themes.ThemeKey
+import com.johnmanko.app.steamboat.data.themes.BackgroundRender
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -22,11 +23,23 @@ class ThemePreferences(private val context: Context) {
 
     suspend fun current(): String = themeId.first()
 
+    val backgroundRender: Flow<BackgroundRender?> = context.themeStore.data.map { prefs ->
+        BackgroundRender.fromStored(prefs[Render])
+    }
+
     suspend fun setTheme(id: String) {
-        context.themeStore.edit { prefs -> prefs[Key] = id }
+        context.themeStore.edit { prefs ->
+            prefs[Key] = id
+            prefs.remove(Render)
+        }
+    }
+
+    suspend fun setBackgroundRender(render: BackgroundRender) {
+        context.themeStore.edit { prefs -> prefs[Render] = render.name }
     }
 
     private companion object {
         val Key = stringPreferencesKey("mode")
+        val Render = stringPreferencesKey("background_render")
     }
 }

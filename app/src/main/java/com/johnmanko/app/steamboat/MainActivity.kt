@@ -15,7 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.johnmanko.app.steamboat.SteamboatApp
 import com.johnmanko.app.steamboat.data.prefs.WatermarkSettings
+import com.johnmanko.app.steamboat.data.themes.ActiveTheme
+import com.johnmanko.app.steamboat.data.themes.BackgroundRender
 import com.johnmanko.app.steamboat.data.themes.ResolvedWatermark
+import com.johnmanko.app.steamboat.data.themes.defaultBackgroundRender
 import com.johnmanko.app.steamboat.data.themes.resolveWatermark
 import com.johnmanko.app.steamboat.data.themes.watermarks
 import com.johnmanko.app.steamboat.ui.components.WatermarkLayer
@@ -34,7 +37,11 @@ class MainActivity : ComponentActivity() {
             val themes = app.graph.themes
             val theme by themes.selection.collectAsStateWithLifecycle(themes.selection.value)
             val watermark by app.graph.watermark.settings.collectAsStateWithLifecycle(WatermarkSettings())
-            SteamboatTheme(theme = theme, systemDark = isSystemInDarkTheme()) {
+            val chosenRender by themes.backgroundRender
+                .collectAsStateWithLifecycle(null as BackgroundRender?)
+            val themeId = (theme as? ActiveTheme.Palette)?.theme?.themeId
+            val background = chosenRender ?: defaultBackgroundRender(themeId)
+            SteamboatTheme(theme = theme, systemDark = isSystemInDarkTheme(), background = background) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
