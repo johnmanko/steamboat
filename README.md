@@ -2,7 +2,7 @@
 
 Steamboat is an Android messaging app.  It's goal is style and simplicity.
 
-The walkthrough of every screen is in the [docs](docs/README.md) folder.
+The walkthrough of every screen is at [getsteamboat.app](https://getsteamboat.app).
 
 ## Features
 
