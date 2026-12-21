@@ -11,19 +11,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,13 +33,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.johnmanko.app.steamboat.R
-import com.johnmanko.app.steamboat.ui.theme.washContentColor
-import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
+import com.johnmanko.app.steamboat.ui.components.AppTopBar
+import com.johnmanko.app.steamboat.ui.components.GlassScreenScaffold
+import com.johnmanko.app.steamboat.ui.components.LocalGlassLook
 import com.johnmanko.app.steamboat.data.prefs.QuickReplies
 import com.johnmanko.app.steamboat.data.prefs.QuickReplyRules
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickRepliesRoute(
     quickReplies: QuickReplies,
@@ -59,31 +55,30 @@ fun QuickRepliesRoute(
         scope.launch { quickReplies.set(next) }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = washContentColor(),
+    val glass = LocalGlassLook.current
+    GlassScreenScaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(stringResource(R.string.quick_replies_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-                colors = washTopBarColors(),
+                onBack = onBack,
             )
         },
     ) { padding ->
         val current = phrases
-        if (current == null) return@Scaffold
-        LazyColumn(
+        if (current != null) LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                .then(if (glass) Modifier else Modifier.padding(padding)),
+            contentPadding = if (glass) {
+                PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                )
+            } else {
+                PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            },
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {

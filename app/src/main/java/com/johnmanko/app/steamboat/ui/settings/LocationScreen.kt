@@ -14,15 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,12 +38,12 @@ import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.prefs.LocationPreferences
 import com.johnmanko.app.steamboat.data.prefs.LocationSettings
 import com.johnmanko.app.steamboat.domain.MapProvider
+import com.johnmanko.app.steamboat.ui.components.AppTopBar
+import com.johnmanko.app.steamboat.ui.components.GlassScreenScaffold
+import com.johnmanko.app.steamboat.ui.components.LocalGlassLook
 import com.johnmanko.app.steamboat.ui.theme.SectionHeader
-import com.johnmanko.app.steamboat.ui.theme.washContentColor
-import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocationRoute(
     preferences: LocationPreferences,
@@ -56,29 +51,27 @@ fun LocationRoute(
 ) {
     val settings by preferences.settings.collectAsStateWithLifecycle(LocationSettings())
     val scope = rememberCoroutineScope()
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = washContentColor(),
+    val glass = LocalGlassLook.current
+    GlassScreenScaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(stringResource(R.string.location_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-                colors = washTopBarColors(),
+                onBack = onBack,
             )
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(vertical = 8.dp),
+                .then(if (glass) Modifier else Modifier.padding(padding)),
+            contentPadding = if (glass) {
+                PaddingValues(
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                )
+            } else {
+                PaddingValues(vertical = 8.dp)
+            },
         ) {
             item {
                 Row(

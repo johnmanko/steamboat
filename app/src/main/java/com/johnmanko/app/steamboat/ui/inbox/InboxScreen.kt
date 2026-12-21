@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -62,6 +64,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -83,7 +86,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -94,7 +100,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -124,7 +129,9 @@ import com.johnmanko.app.steamboat.ui.block.BlockRequest
 import com.johnmanko.app.steamboat.ui.block.BlockTarget
 import com.johnmanko.app.steamboat.ui.block.UnblockNumberDialog
 import com.johnmanko.app.steamboat.ui.block.blockTargets
+import com.johnmanko.app.steamboat.ui.components.GlassBar
 import com.johnmanko.app.steamboat.ui.components.GroupAvatarRow
+import com.johnmanko.app.steamboat.ui.components.LocalGlassLook
 import com.johnmanko.app.steamboat.ui.components.PastelAvatar
 import com.johnmanko.app.steamboat.ui.theme.LocalThemeWash
 import com.johnmanko.app.steamboat.ui.theme.quieterOn
@@ -264,10 +271,10 @@ fun InboxRoute(
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = washContentColor(),
-        topBar = {
+    val glass = LocalGlassLook.current
+    var headerHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+    val inboxHeader: @Composable () -> Unit = {
             if (selecting) {
                 SelectionBar(
                     count = selectedIds.size,
@@ -315,6 +322,7 @@ fun InboxRoute(
                 )
             } else {
                 TopAppBar(
+                    windowInsets = if (glass) WindowInsets(0, 0, 0, 0) else TopAppBarDefaults.windowInsets,
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -353,6 +361,12 @@ fun InboxRoute(
                     colors = washTopBarColors(),
                 )
             }
+    }
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = washContentColor(),
+        topBar = {
+            if (!glass) inboxHeader()
         },
         floatingActionButton = {
             if (!selecting) {
@@ -362,29 +376,23 @@ fun InboxRoute(
             }
         },
     ) { padding ->
+        val showSetup = missing.isNotEmpty() || !defaultSms
+        var bannerHeight by remember { mutableStateOf(0.dp) }
+        Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .then(if (glass) Modifier else Modifier.padding(padding)),
         ) {
-            Column(Modifier.fillMaxSize()) {
-                if (missing.isNotEmpty() || !defaultSms) {
-                    SetupBanner(
-                        needsPermissions = missing.isNotEmpty(),
-                        needsDefault = !defaultSms,
-                        onGrant = {
-                            pauseForSystem = true
-                            permissionLauncher.launch(missing.toTypedArray())
-                        },
-                        onMakeDefault = {
-                            pauseForSystem = true
-                            val roles = context.getSystemService(RoleManager::class.java)
-                            roleLauncher.launch(roles.createRequestRoleIntent(RoleManager.ROLE_SMS))
-                        },
-                    )
+            Box(Modifier.fillMaxSize()) {
+                val listTop = if (glass) {
+                    headerHeight + if (showSetup) bannerHeight else 0.dp
+                } else {
+                    0.dp
                 }
+                val listBottom = 88.dp + if (glass) padding.calculateBottomPadding() else 0.dp
                 if (query.isBlank() && !pinsOnly && !mediaOnly) {
                     ConversationList(
                         conversations = conversations,
@@ -398,7 +406,8 @@ fun InboxRoute(
                         onOpenThread = onOpenThread,
                         onToggle = ::toggleSelected,
                         onStartSelection = { selectedIds = selectedIds + it },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = listTop, bottom = listBottom),
                     )
                 } else {
                     MessageHitList(
@@ -407,10 +416,55 @@ fun InboxRoute(
                         query = query,
                         emptyMessage = emptySearchMessage(query, pinsOnly, mediaOnly),
                         onOpenMessage = onOpenMessage,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = listTop, bottom = listBottom),
                     )
                 }
+                if (showSetup) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = if (glass) headerHeight else 0.dp)
+                            .onSizeChanged { bannerHeight = with(density) { it.height.toDp() } },
+                    ) {
+                        SetupBanner(
+                            needsPermissions = missing.isNotEmpty(),
+                            needsDefault = !defaultSms,
+                            onGrant = {
+                                pauseForSystem = true
+                                permissionLauncher.launch(missing.toTypedArray())
+                            },
+                            onMakeDefault = {
+                                pauseForSystem = true
+                                val roles = context.getSystemService(RoleManager::class.java)
+                                roleLauncher.launch(roles.createRequestRoleIntent(RoleManager.ROLE_SMS))
+                            },
+                        )
+                    }
+                }
             }
+        }
+        if (glass) {
+            GlassBar(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+            ) {
+                Box(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                    inboxHeader()
+                }
+            }
+            GlassBar(
+                Modifier.align(Alignment.BottomCenter),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .height(24.dp),
+                )
+            }
+        }
         }
     }
 
@@ -505,10 +559,11 @@ private fun SearchField(
     onTogglePins: () -> Unit,
     onToggleMedia: () -> Unit,
 ) {
+    val glass = LocalGlassLook.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .then(if (glass) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -640,7 +695,9 @@ private fun SelectionBar(
     onDelete: () -> Unit,
     onBlock: () -> Unit,
 ) {
+    val glass = LocalGlassLook.current
     TopAppBar(
+        windowInsets = if (glass) WindowInsets(0, 0, 0, 0) else TopAppBarDefaults.windowInsets,
         title = { Text(pluralStringResource(R.plurals.selected_count, count, count)) },
         navigationIcon = {
             IconButton(onClick = onExit) {
@@ -688,6 +745,7 @@ private fun ConversationList(
     onToggle: (Long) -> Unit,
     onStartSelection: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(bottom = 88.dp),
 ) {
     val refresh = conversations.loadState.refresh
     when {
@@ -720,7 +778,7 @@ private fun ConversationList(
             LazyColumn(
                 state = listState,
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 88.dp),
+                contentPadding = contentPadding,
             ) {
                 items(
                     count = conversations.itemCount,
@@ -768,6 +826,7 @@ private fun MessageHitList(
     emptyMessage: Int,
     onOpenMessage: (Long, Long) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(bottom = 88.dp),
 ) {
     val refresh = hits.loadState.refresh
     when {
@@ -792,7 +851,7 @@ private fun MessageHitList(
         else -> {
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 88.dp),
+                contentPadding = contentPadding,
             ) {
                 items(
                     count = hits.itemCount,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,7 +22,9 @@ import com.johnmanko.app.steamboat.data.themes.ResolvedWatermark
 import com.johnmanko.app.steamboat.data.themes.defaultBackgroundRender
 import com.johnmanko.app.steamboat.data.themes.resolveWatermark
 import com.johnmanko.app.steamboat.data.themes.watermarks
+import com.johnmanko.app.steamboat.ui.components.LocalGlassLook
 import com.johnmanko.app.steamboat.ui.components.WatermarkLayer
+import com.johnmanko.app.steamboat.ui.components.glassLookSupported
 import com.johnmanko.app.steamboat.ui.nav.SteamboatNavHost
 import com.johnmanko.app.steamboat.ui.theme.LocalThemeWash
 import com.johnmanko.app.steamboat.ui.theme.SteamboatTheme
@@ -37,6 +40,8 @@ class MainActivity : ComponentActivity() {
             val themes = app.graph.themes
             val theme by themes.selection.collectAsStateWithLifecycle(themes.selection.value)
             val watermark by app.graph.watermark.settings.collectAsStateWithLifecycle(WatermarkSettings())
+            val glassPreferred by app.graph.glassLook.enabled.collectAsStateWithLifecycle(true)
+            val glassOn = glassLookSupported() && glassPreferred
             val chosenRender by themes.backgroundRender
                 .collectAsStateWithLifecycle(null as BackgroundRender?)
             val themeId = (theme as? ActiveTheme.Palette)?.theme?.themeId
@@ -57,7 +62,9 @@ class MainActivity : ComponentActivity() {
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                     }
-                    SteamboatNavHost(app.graph)
+                    CompositionLocalProvider(LocalGlassLook provides glassOn) {
+                        SteamboatNavHost(app.graph)
+                    }
                 }
             }
         }

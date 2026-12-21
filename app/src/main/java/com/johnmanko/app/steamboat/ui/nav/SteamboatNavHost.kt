@@ -99,6 +99,7 @@ fun SteamboatNavHost(graph: AppGraph) {
         composable("display-options") {
             MenuBarRoute(
                 preferences = graph.menuBar,
+                glassLook = graph.glassLook,
                 watermark = graph.watermark,
                 themes = graph.themes,
                 onBack = { nav.popBackStack() },

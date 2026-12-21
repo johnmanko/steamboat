@@ -166,15 +166,15 @@ def load_messages(contacts: dict[str, str], messages: list[dict]) -> None:
         status = "sent" if outgoing else "received"
         touched.add(key)
         statements.append(
-            "INSERT INTO conversations (address, matchKey, title, photoUri, contactLookupKey, contactLinkedManually, snippet, updatedAt, unreadCount) "
-            f"SELECT {sql_quote(number)}, {sql_quote(key)}, {sql_quote(name)}, NULL, NULL, 0, '', 0, 0 "
+            "INSERT INTO conversations (address, matchKey, title, photoUri, contactLookupKey, contactLinkedManually, snippet, updatedAt, unreadCount, draftBody, draftAttachments, draftAt, pinnedAt, groupName) "
+            f"SELECT {sql_quote(number)}, {sql_quote(key)}, {sql_quote(name)}, NULL, NULL, 0, '', 0, 0, '', '', 0, 0, '' "
             f"WHERE NOT EXISTS (SELECT 1 FROM conversations WHERE matchKey = {sql_quote(key)});"
         )
         statements.append(
-            "INSERT INTO messages (conversationId, body, sentAt, outgoing, status, seen, providerKey, mediaPath, mediaMime) "
+            "INSERT INTO messages (conversationId, body, sentAt, outgoing, status, seen, providerKey, mediaPath, mediaMime, pinnedAt, pinNote, sendAt) "
             "SELECT c.id, "
             f"{sql_quote(body)}, {sent_at}, {outgoing}, {sql_quote(status)}, {seen}, {sql_quote(provider_key)}, "
-            f"{sql_quote(media_path) if media_path else 'NULL'}, {sql_quote(media_mime) if media_mime else 'NULL'} "
+            f"{sql_quote(media_path) if media_path else 'NULL'}, {sql_quote(media_mime) if media_mime else 'NULL'}, 0, '', 0 "
             "FROM conversations c "
             f"WHERE c.matchKey = {sql_quote(key)} "
             f"AND NOT EXISTS (SELECT 1 FROM messages WHERE providerKey = {sql_quote(provider_key)});"
@@ -222,7 +222,11 @@ def main() -> None:
         by_key[key] = contact["name"]
         if key in known:
             continue
-        insert_contact(contact["name"], contact["number"])
+        try:
+            insert_contact(contact["name"], contact["number"])
+        except SystemExit as error:
+            print(error)
+            continue
         added += 1
     load_messages(by_key, inbox["messages"])
     adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity")

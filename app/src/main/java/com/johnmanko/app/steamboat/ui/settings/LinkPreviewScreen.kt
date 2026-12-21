@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -33,14 +32,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,9 +66,10 @@ import com.johnmanko.app.steamboat.data.links.PreviewRetention
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewMode
 import com.johnmanko.app.steamboat.data.prefs.LinkPreviewPreferences
 import com.johnmanko.app.steamboat.data.prefs.LinkTapAction
+import com.johnmanko.app.steamboat.ui.components.AppTopBar
+import com.johnmanko.app.steamboat.ui.components.GlassScreenScaffold
+import com.johnmanko.app.steamboat.ui.components.LocalGlassLook
 import com.johnmanko.app.steamboat.ui.theme.SectionHeader
-import com.johnmanko.app.steamboat.ui.theme.washContentColor
-import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,29 +89,27 @@ fun LinkPreviewRoute(
         if (amountDraft?.toIntOrNull() == retention.amount) amountDraft = null
     }
     val amountText = amountDraft ?: retention.amount.toString()
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = washContentColor(),
+    val glass = LocalGlassLook.current
+    GlassScreenScaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(stringResource(R.string.link_previews_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-                colors = washTopBarColors(),
+                onBack = onBack,
             )
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(vertical = 8.dp),
+                .then(if (glass) Modifier else Modifier.padding(padding)),
+            contentPadding = if (glass) {
+                PaddingValues(
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                )
+            } else {
+                PaddingValues(vertical = 8.dp)
+            },
         ) {
             item { SectionHeading(stringResource(R.string.links_general)) }
             item {

@@ -19,18 +19,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,9 +45,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.johnmanko.app.steamboat.R
 import com.johnmanko.app.steamboat.data.db.MessageEntity
+import com.johnmanko.app.steamboat.data.prefs.GlassLookPreferences
 import com.johnmanko.app.steamboat.data.prefs.MenuBarPreferences
 import com.johnmanko.app.steamboat.data.prefs.MenuBarSize
 import com.johnmanko.app.steamboat.data.prefs.WatermarkPreferences
+import com.johnmanko.app.steamboat.ui.components.AppTopBar
+import com.johnmanko.app.steamboat.ui.components.GlassScreenScaffold
+import com.johnmanko.app.steamboat.ui.components.LocalGlassLook
+import com.johnmanko.app.steamboat.ui.components.glassLookSupported
 import com.johnmanko.app.steamboat.data.themes.ActiveTheme
 import com.johnmanko.app.steamboat.data.themes.BackgroundRender
 import com.johnmanko.app.steamboat.data.themes.ThemeLibrary
@@ -68,8 +68,6 @@ import com.johnmanko.app.steamboat.ui.theme.brush
 import com.johnmanko.app.steamboat.ui.theme.rendered
 import com.johnmanko.app.steamboat.ui.theme.themeWash
 import com.johnmanko.app.steamboat.ui.theme.toPalette
-import com.johnmanko.app.steamboat.ui.theme.washContentColor
-import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -77,11 +75,14 @@ import kotlinx.coroutines.launch
 @Composable
 fun MenuBarRoute(
     preferences: MenuBarPreferences,
+    glassLook: GlassLookPreferences,
     watermark: WatermarkPreferences,
     themes: ThemeLibrary,
     onBack: () -> Unit,
 ) {
     val size by preferences.size.collectAsStateWithLifecycle(MenuBarSize.SMALL)
+    val glassPreferred by glassLook.enabled.collectAsStateWithLifecycle(true)
+    val glassSupported = glassLookSupported()
     val theme by themes.selection.collectAsStateWithLifecycle()
     val chosenRender by themes.backgroundRender.collectAsStateWithLifecycle(null as BackgroundRender?)
     val themeId = (theme as? ActiveTheme.Palette)?.theme?.themeId
@@ -98,32 +99,33 @@ fun MenuBarRoute(
             providerKey = null,
         )
     }
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = washContentColor(),
+    val glass = LocalGlassLook.current
+    GlassScreenScaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(stringResource(R.string.display_options_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-                colors = washTopBarColors(),
+                onBack = onBack,
             )
         },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .then(if (glass) Modifier else Modifier.padding(padding))
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 12.dp + if (glass) padding.calculateTopPadding() else 0.dp,
+                    bottom = 12.dp + if (glass) padding.calculateBottomPadding() else 0.dp,
+                ),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            GlassLookSection(
+                supported = glassSupported,
+                checked = glassSupported && glassPreferred,
+                onChecked = { enabled -> scope.launch { glassLook.setEnabled(enabled) } },
+            )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = stringResource(R.string.menu_bar_title),
@@ -196,6 +198,48 @@ fun MenuBarRoute(
                 scope.launch { themes.setBackgroundRender(render) }
             }
             WatermarkSection(watermark, themes)
+        }
+    }
+}
+
+@Composable
+private fun GlassLookSection(
+    supported: Boolean,
+    checked: Boolean,
+    onChecked: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.glass_look_title),
+            style = SectionHeader,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = stringResource(
+                if (supported) R.string.glass_look_body else R.string.glass_look_unsupported,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.glass_look_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (supported) {
+                    MaterialTheme.colorScheme.onBackground
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = onChecked,
+                enabled = supported,
+            )
         }
     }
 }
