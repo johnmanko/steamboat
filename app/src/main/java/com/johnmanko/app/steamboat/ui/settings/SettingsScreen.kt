@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tune
@@ -18,25 +17,20 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Quickreply
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.johnmanko.app.steamboat.R
-import com.johnmanko.app.steamboat.ui.theme.washContentColor
-import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
+import com.johnmanko.app.steamboat.ui.components.AppTopBar
+import com.johnmanko.app.steamboat.ui.components.GlassScreenScaffold
+import com.johnmanko.app.steamboat.ui.components.LocalGlassLook
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
@@ -48,29 +42,27 @@ fun SettingsRoute(
     onOpenLinkPreviews: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = washContentColor(),
+    val glass = LocalGlassLook.current
+    GlassScreenScaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(stringResource(R.string.settings)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-                colors = washTopBarColors(),
+                onBack = onBack,
             )
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(vertical = 8.dp),
+                .then(if (glass) Modifier else Modifier.padding(padding)),
+            contentPadding = if (glass) {
+                PaddingValues(
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                )
+            } else {
+                PaddingValues(vertical = 8.dp)
+            },
         ) {
             item {
                 SettingsRow(

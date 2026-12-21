@@ -30,20 +30,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -80,9 +76,10 @@ import com.johnmanko.app.steamboat.domain.AlertStyle
 import com.johnmanko.app.steamboat.notify.NotificationCenter
 import com.johnmanko.app.steamboat.ui.notify.alertStyleIcon
 import com.johnmanko.app.steamboat.ui.notify.formatMinute
+import com.johnmanko.app.steamboat.ui.components.AppTopBar
+import com.johnmanko.app.steamboat.ui.components.GlassScreenScaffold
+import com.johnmanko.app.steamboat.ui.components.LocalGlassLook
 import com.johnmanko.app.steamboat.ui.theme.SectionHeader
-import com.johnmanko.app.steamboat.ui.theme.washContentColor
-import com.johnmanko.app.steamboat.ui.theme.washTopBarColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -109,29 +106,30 @@ fun NotificationSettingsRoute(
             notifications.syncGlobal(next)
         }
     }
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = washContentColor(),
+    val glass = LocalGlassLook.current
+    GlassScreenScaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(stringResource(R.string.notifications_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-                colors = washTopBarColors(),
+                onBack = onBack,
             )
         },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState()),
+                .then(if (glass) Modifier else Modifier.padding(padding))
+                .verticalScroll(rememberScrollState())
+                .then(
+                    if (glass) {
+                        Modifier.padding(
+                            top = padding.calculateTopPadding(),
+                            bottom = padding.calculateBottomPadding(),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             NotificationEditor(
                 policy = policy,

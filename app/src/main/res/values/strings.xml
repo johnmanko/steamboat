@@ -184,6 +184,9 @@
     <string name="reaction_question">Question</string>
     <string name="reaction_more">More reactions</string>
     <string name="display_options_title">Display options</string>
+    <string name="glass_look_title">Glass look</string>
+    <string name="glass_look_body">Blur the header and footer over the content behind them.</string>
+    <string name="glass_look_unsupported">Glass look needs Android 17.2 or later. This phone cannot blur content behind the header and footer, so they keep the current design.</string>
     <string name="background_title">Background</string>
     <string name="background_none">None</string>
     <string name="background_gradient">Gradient</string>

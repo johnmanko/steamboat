@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -92,6 +93,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.Composable
@@ -170,6 +172,8 @@ import com.johnmanko.app.steamboat.domain.mapLink
 import com.johnmanko.app.steamboat.location.currentCoordinates
 import com.johnmanko.app.steamboat.notify.ActiveConversation
 import com.johnmanko.app.steamboat.domain.PendingAttachment
+import com.johnmanko.app.steamboat.ui.components.GlassBar
+import com.johnmanko.app.steamboat.ui.components.LocalGlassLook
 import com.johnmanko.app.steamboat.ui.components.MessageBubble
 import com.johnmanko.app.steamboat.ui.components.MessageMenuBar
 import com.johnmanko.app.steamboat.ui.components.MessageMedia
@@ -286,7 +290,8 @@ fun ThreadRoute(
             if (ActiveConversation.id.value == conversationId) ActiveConversation.id.value = null
         }
     }
-    LaunchedEffect(messages.itemCount, listHeight) {
+    val glassLook = LocalGlassLook.current
+    LaunchedEffect(messages.itemCount, listHeight, glassLook) {
         if (focusMessageId > 0L || messages.itemCount == 0) return@LaunchedEffect
         if (listState.firstVisibleItemIndex > 2) return@LaunchedEffect
         listState.revealLatest()
@@ -328,17 +333,10 @@ fun ThreadRoute(
         }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = washContentColor(),
-        // The top bar handles the status bar. The bottom inset is applied below
-        // as the larger of the navigation bar and the keyboard, so the keyboard
-        // does not leave the navigation-bar gap above it.
-        contentWindowInsets = WindowInsets.systemBars.only(
-            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-        ),
-        topBar = {
+    val glass = LocalGlassLook.current
+    val threadTopBar: @Composable () -> Unit = {
             TopAppBar(
+                windowInsets = if (glass) WindowInsets(0, 0, 0, 0) else TopAppBarDefaults.windowInsets,
                 colors = washTopBarColors(),
                 title = {
                     val title = conversation?.title?.ifBlank { null }
@@ -514,17 +512,62 @@ fun ThreadRoute(
                     }
                 },
             )
+    }
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = washContentColor(),
+        // The top bar handles the status bar. The bottom inset is applied below
+        // as the larger of the navigation bar and the keyboard, so the keyboard
+        // does not leave the navigation-bar gap above it.
+        contentWindowInsets = WindowInsets.systemBars.only(
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+        ),
+        topBar = {
+            if (!glass) threadTopBar()
         },
     ) { padding ->
+        val density = LocalDensity.current
+        var headerHeight by remember { mutableStateOf(0.dp) }
+        var pinHeight by remember { mutableStateOf(0.dp) }
+        var footerHeight by remember { mutableStateOf(0.dp) }
+        var sourceOpen by remember { mutableStateOf(false) }
+        val pickFiles = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
+            viewModel.attachFiles(uris)
+        }
+        val pickGallery = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
+            if (uris.isNotEmpty()) viewModel.attach(uris)
+        }
+        val takePicture = rememberLauncherForActivityResult(TakePicture()) { saved ->
+            val file = takePendingCapture(context, saved)
+            if (file != null) {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                viewModel.attach(listOf(uri))
+            }
+        }
+        LaunchedEffect(glass, pinnedMessages.isEmpty()) {
+            if (!glass || pinnedMessages.isEmpty()) pinHeight = 0.dp
+        }
+        LaunchedEffect(glass, footerHeight, headerHeight, pinHeight, messages.itemCount) {
+            if (!glass || footerHeight == 0.dp || messages.itemCount == 0) return@LaunchedEffect
+            if (focusMessageId > 0L || listState.firstVisibleItemIndex > 2) return@LaunchedEffect
+            listState.revealLatest()
+        }
+        Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .windowInsetsPadding(
-                    WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom),
+                .then(if (glass) Modifier else Modifier.padding(padding))
+                .then(
+                    if (glass) {
+                        Modifier
+                    } else {
+                        Modifier.windowInsetsPadding(
+                            WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom),
+                        )
+                    },
                 ),
         ) {
-            if (pinnedMessages.isNotEmpty()) {
+            if (!glass && pinnedMessages.isNotEmpty()) {
                 val shown = pinShown.coerceIn(0, pinnedMessages.lastIndex)
                 PinnedMessageBar(
                     message = pinnedMessages[shown],
@@ -550,7 +593,17 @@ fun ThreadRoute(
                         modifier = Modifier
                             .weight(1f)
                             .onSizeChanged { listHeight = it.height },
-                        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 4.dp),
+                        contentPadding = if (glass) {
+                            PaddingValues(
+                                start = 12.dp,
+                                // reverseLayout uses bottom padding as the visual bottom.
+                                top = 12.dp + headerHeight + pinHeight,
+                                end = 12.dp,
+                                bottom = 8.dp + footerHeight,
+                            )
+                        } else {
+                            PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 4.dp)
+                        },
                     ) {
                         items(
                             count = messages.itemCount,
@@ -599,7 +652,6 @@ fun ThreadRoute(
                     }
                 }
             }
-            val context = LocalContext.current
             LaunchedEffect(viewModel.imagesLeftOff) {
                 if (viewModel.imagesLeftOff > 0) {
                     Toast.makeText(context, R.string.images_left_off, Toast.LENGTH_LONG).show()
@@ -612,20 +664,7 @@ fun ThreadRoute(
                     viewModel.clearFilesRejected()
                 }
             }
-            var sourceOpen by remember { mutableStateOf(false) }
-            val pickFiles = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
-                viewModel.attachFiles(uris)
-            }
-            val pickGallery = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
-                if (uris.isNotEmpty()) viewModel.attach(uris)
-            }
-            val takePicture = rememberLauncherForActivityResult(TakePicture()) { saved ->
-                val file = takePendingCapture(context, saved)
-                if (file != null) {
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                    viewModel.attach(listOf(uri))
-                }
-            }
+            if (!glass) {
             Composer(
                 text = viewModel.composer,
                 requestFocus = requestComposerFocus,
@@ -668,6 +707,7 @@ fun ThreadRoute(
                     null
                 },
             )
+            }
             if (sourceOpen) {
                 PhotoSourceDialog(
                     onGallery = {
@@ -681,6 +721,94 @@ fun ThreadRoute(
                     onDismiss = { sourceOpen = false },
                 )
             }
+        }
+        if (glass) {
+            GlassBar(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+            ) {
+                Box(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                    threadTopBar()
+                }
+            }
+        }
+        if (glass && pinnedMessages.isNotEmpty()) {
+            val shown = pinShown.coerceIn(0, pinnedMessages.lastIndex)
+            GlassBar(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = headerHeight)
+                    .onSizeChanged { pinHeight = with(density) { it.height.toDp() } },
+            ) {
+                PinnedMessageBar(
+                    message = pinnedMessages[shown],
+                    position = shown + 1,
+                    count = pinnedMessages.size,
+                    onClick = {
+                        jumpToId = pinnedMessages[shown].id
+                        jumpToken += 1
+                        if (pinnedMessages.size > 1) pinShown = (shown + 1) % pinnedMessages.size
+                    },
+                )
+            }
+        }
+        if (glass) {
+            GlassBar(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { footerHeight = with(density) { it.height.toDp() } },
+            ) {
+                Box(
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom),
+                    ),
+                ) {
+                Composer(
+                    text = viewModel.composer,
+                    requestFocus = requestComposerFocus,
+                    focusNonce = viewModel.keyboardRequest,
+                    attachments = viewModel.attachments,
+                    phrases = phrases,
+                    location = locationSettings,
+                    onText = viewModel::onComposerChange,
+                    onAttach = { sourceOpen = true },
+                    onAttachFile = { pickFiles.launch(MmsMedia.types) },
+                    onAttachContact = onAttachContact,
+                    onEditCard = viewModel::editContactCard,
+                    onPickReply = viewModel::useReply,
+                    onRemoveAttachment = viewModel::removeAttachment,
+                    onPasteImages = viewModel::attachPasted,
+                    onSend = viewModel::send,
+                    onSchedule = viewModel::schedule,
+                    sendingBlocked = viewModel.blockedAddresses.isNotEmpty(),
+                    severalBlocked = viewModel.blockedAddresses.size > 1,
+                    onUnblock = { unblockRequest = viewModel.blockedAddresses },
+                    onAddContact = if (
+                        !group &&
+                        conversation?.contactLookupKey == null &&
+                        !viewModel.knownContact
+                    ) {
+                        {
+                            contactName = ""
+                            addContactOpen = true
+                        }
+                    } else {
+                        null
+                    },
+                    onLinkContact = if (
+                        !group &&
+                        conversation?.contactLookupKey == null &&
+                        !viewModel.knownContact
+                    ) {
+                        { onLinkContact(conversationId) }
+                    } else {
+                        null
+                    },
+                )
+                }
+            }
+        }
         }
     }
 
