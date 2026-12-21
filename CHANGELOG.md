@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0 (2026-12-21)
+
+<!-- Release notes generated using configuration in .github/release.yml at master -->
+
+## What's Changed
+### Changes
+* fix(#102): renames conversation pin to favorite by @johnmanko in https://github.com/johnmanko/steamboat/pull/103
+* docs(#105): adds a walkthrough of the app by @johnmanko in https://github.com/johnmanko/steamboat/pull/106
+* ci(#107): checks commit and pull request names by @johnmanko in https://github.com/johnmanko/steamboat/pull/108
+* feat(#109): shows a preview for YouTube and other social links by @johnmanko in https://github.com/johnmanko/steamboat/pull/111
+* feat(#110): draws a theme background from its own colors by @johnmanko in https://github.com/johnmanko/steamboat/pull/112
+* feat(#113): keeps theme backgrounds readable and quieter by @johnmanko in https://github.com/johnmanko/steamboat/pull/114
+* docs(#115): points the walkthrough at getsteamboat.app by @johnmanko in https://github.com/johnmanko/steamboat/pull/116
+* chore(#117): adds Fastlane metadata for the F-Droid listing by @johnmanko in https://github.com/johnmanko/steamboat/pull/118
+* build(#119): adds the Gradle wrapper checksum by @johnmanko in https://github.com/johnmanko/steamboat/pull/120
+* feat(#121): adds a frosted-glass look for headers and footers by @johnmanko in https://github.com/johnmanko/steamboat/pull/122
+
+
+**Full Changelog**: https://github.com/johnmanko/steamboat/compare/v1.0.0...v1.1.0
+
 ## 1.0.0 (2026-12-13)
 
 <!-- Release notes generated using configuration in .github/release.yml at master -->
