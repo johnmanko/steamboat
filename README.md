@@ -21,7 +21,7 @@ Steamboat reads whether RCS is registered. Android’s public API does not offer
 
 ## Build
 
-JDK 21, Android SDK 37. `minSdk` is 29. The version name is 1.0.0 <!-- x-release-please-version -->
+JDK 21, Android SDK 37. `minSdk` is 29. The version name is 1.1.0 <!-- x-release-please-version -->
 
 ```sh
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
